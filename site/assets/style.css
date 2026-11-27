@@ -1,0 +1,268 @@
+:root {
+  --bg: #f6f5f1;
+  --panel: #ffffff;
+  --ink: #1d232b;
+  --muted: #6b7280;
+  --line: #e5e3dc;
+  --accent: #1f6feb;
+  --benchmark: #9ca3af;
+  --up: #16803c;
+  --down: #c2410c;
+  --radius: 12px;
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif;
+}
+
+.container {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
+.page-header {
+  padding: 48px 0 24px;
+}
+
+.page-header h1 {
+  margin: 0;
+  font-size: 30px;
+  letter-spacing: -0.02em;
+}
+
+.tagline {
+  margin: 6px 0 0;
+  color: var(--muted);
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.stat {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+}
+
+.stat-label {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.stat-value {
+  font-size: 24px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-sub {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.positive {
+  color: var(--up);
+}
+
+.negative {
+  color: var(--down);
+}
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 18px 20px 20px;
+  margin-bottom: 16px;
+}
+
+.panel-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin-bottom: 10px;
+}
+
+.panel-heading h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.panel-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.chart {
+  height: 320px;
+}
+
+.chart-small {
+  height: 220px;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 13px;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+.legend-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin-right: 6px;
+  vertical-align: -1px;
+}
+
+.empty {
+  color: var(--muted);
+  padding: 24px 0;
+  text-align: center;
+}
+
+.allocation-row {
+  display: grid;
+  grid-template-columns: 180px 1fr 64px;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+.allocation-row:first-child {
+  border-top: 0;
+}
+
+.allocation-name small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.allocation-track {
+  position: relative;
+  height: 12px;
+  background: #f0eee8;
+  border-radius: 6px;
+}
+
+.allocation-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(31, 111, 235, 0.12);
+  border-radius: 6px;
+}
+
+.allocation-fill {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  border-radius: 3px;
+}
+
+.allocation-target {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  background: var(--ink);
+}
+
+.allocation-weight {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.allocation-weight.out-of-band {
+  color: var(--down);
+}
+
+.rebalance {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+}
+
+.rebalance:first-child {
+  border-top: 0;
+}
+
+.rebalance-head {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
+
+.rebalance-date {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.tag {
+  font-size: 12px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #eef2ff;
+  color: #3730a3;
+}
+
+.rebalance-changes {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.rebalance-note {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.page-footer {
+  color: var(--muted);
+  font-size: 12px;
+  padding: 8px 0 40px;
+}
+
+.page-footer a {
+  color: inherit;
+}
+
+@media (max-width: 560px) {
+  .allocation-row {
+    grid-template-columns: 1fr 56px;
+  }
+  .allocation-track {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+}

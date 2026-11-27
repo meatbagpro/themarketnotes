@@ -1,0 +1,105 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { runUpdate } from "../scripts/update-public-data.mjs";
+
+// 公开仓库的 Actions 日志所有人可见：整次运行的输出里不能出现代码、股数或金额
+const HOLDINGS = [
+  { symbol: "FAKEEQ", bucket: "equity", shares: 4321 },
+  { symbol: "FAKEBD.L", bucket: "bonds", shares: 8765 },
+];
+
+const PORTFOLIO = {
+  inceptionDate: null,
+  benchmark: { id: "spy", label: "SPY" },
+  buckets: [
+    { id: "equity", label: "股票", targetPercent: 60, bandPercent: 5 },
+    { id: "bonds", label: "债券", targetPercent: 40, bandPercent: 5 },
+  ],
+};
+
+const CHARTS = {
+  FAKEEQ: { currency: "USD", bars: [{ date: "2026-11-27", close: 100, adjClose: 100 }] },
+  "FAKEBD.L": { currency: "GBp", bars: [{ date: "2026-11-27", close: 50, adjClose: 50 }] },
+  "GBPUSD=X": { currency: "USD", bars: [{ date: "2026-11-27", close: 1.25, adjClose: 1.25 }] },
+  SPY: { currency: "USD", bars: [{ date: "2026-11-27", close: 500, adjClose: 500 }] },
+};
+
+let dataDir;
+let output;
+const log = (...args) => output.push(args.join(" "));
+
+beforeEach(async () => {
+  output = [];
+  dataDir = await mkdtemp(join(tmpdir(), "public-data-"));
+  await writeFile(join(dataDir, "portfolio.json"), JSON.stringify(PORTFOLIO));
+  for (const name of ["performance", "weights", "rebalances"]) {
+    await writeFile(join(dataDir, `${name}.json`), "[]");
+  }
+});
+
+afterEach(async () => {
+  await rm(dataDir, { recursive: true, force: true });
+});
+
+const assertLogsArePrivate = () => {
+  const text = output.join("\n");
+  expect(text).not.toMatch(/FAKE|4321|8765|GBPUSD/);
+};
+
+describe("runUpdate", () => {
+  test("成功时写入公开数据，日志不含持仓信息", async () => {
+    const exitCode = await runUpdate({
+      env: { PORTFOLIO_HOLDINGS: JSON.stringify(HOLDINGS) },
+      dataDir,
+      now: new Date("2026-11-27T22:30:00Z"),
+      fetchChart: async (symbol) => CHARTS[symbol],
+      log,
+      pause: async () => {},
+    });
+    expect(exitCode).toBe(0);
+    const performance = JSON.parse(await readFile(join(dataDir, "performance.json"), "utf8"));
+    const portfolio = JSON.parse(await readFile(join(dataDir, "portfolio.json"), "utf8"));
+    expect(performance).toEqual([{ date: "2026-11-27", index: 100, benchmarkIndex: 100 }]);
+    expect(portfolio.inceptionDate).toBe("2026-11-27");
+    expect(output.join("\n")).toContain("2026-11-27");
+    assertLogsArePrivate();
+  });
+
+  test("取价失败时日志只有序号，不回显代码", async () => {
+    const exitCode = await runUpdate({
+      env: { PORTFOLIO_HOLDINGS: JSON.stringify(HOLDINGS) },
+      dataDir,
+      now: new Date("2026-11-27T22:30:00Z"),
+      fetchChart: async (symbol) => {
+        if (symbol === "FAKEBD.L") throw new Error(`404 for https://query1.finance.yahoo.com/v8/finance/chart/${symbol}`);
+        return CHARTS[symbol];
+      },
+      log,
+      pause: async () => {},
+    });
+    expect(exitCode).toBe(1);
+    expect(output.join("\n")).toContain("持仓 #2");
+    assertLogsArePrivate();
+  });
+
+  test("没有配置持仓 secret 时失败", async () => {
+    const exitCode = await runUpdate({ env: {}, dataDir, now: new Date(), fetchChart: async () => null, pause: async () => {}, log });
+    expect(exitCode).toBe(1);
+    expect(output.join("\n")).toContain("PORTFOLIO_HOLDINGS");
+  });
+
+  test("调仓原因为 none 时不记录调仓", async () => {
+    const exitCode = await runUpdate({
+      env: { PORTFOLIO_HOLDINGS: JSON.stringify(HOLDINGS), REBALANCE_REASON: "none", REBALANCE_NOTE: "" },
+      dataDir,
+      now: new Date("2026-11-27T22:30:00Z"),
+      fetchChart: async (symbol) => CHARTS[symbol],
+      log,
+      pause: async () => {},
+    });
+    expect(exitCode).toBe(0);
+    expect(JSON.parse(await readFile(join(dataDir, "rebalances.json"), "utf8"))).toEqual([]);
+  });
+});

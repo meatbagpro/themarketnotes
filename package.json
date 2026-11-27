@@ -1,0 +1,10 @@
+{
+  "name": "themarketnotes",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "bun test",
+    "update-data": "bun scripts/update-public-data.mjs",
+    "check": "bun scripts/check-public-data.mjs"
+  }
+}

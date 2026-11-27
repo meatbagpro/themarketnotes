@@ -1,0 +1,213 @@
+import { describe, expect, test } from "bun:test";
+import {
+  lastCompletedUsSessionDate,
+  parseHoldingsSecret,
+  updatePublicData,
+} from "../scripts/lib/portfolio-performance.mjs";
+
+// 测试数据全部是虚构代码和股数，公开仓库里不能出现真实持仓
+const BUCKETS = [
+  { id: "equity", label: "股票", targetPercent: 60, bandPercent: 5 },
+  { id: "bonds", label: "债券", targetPercent: 40, bandPercent: 5 },
+];
+
+const bars = (rows) => rows.map(([date, close, adjClose = close]) => ({ date, close, adjClose }));
+
+function marketData({ equityBars, bondBars, gbpBars, benchmarkBars }) {
+  return {
+    holdingCharts: [
+      { currency: "USD", bars: bars(equityBars) },
+      { currency: "GBp", bars: bars(bondBars) },
+    ],
+    usdRateCharts: { GBP: { currency: "USD", bars: bars(gbpBars) } },
+    benchmarkChart: { currency: "USD", bars: bars(benchmarkBars) },
+  };
+}
+
+const HOLDINGS = [
+  { symbol: "FAKEEQ", bucket: "equity", shares: 10 },
+  { symbol: "FAKEBD.L", bucket: "bonds", shares: 100 },
+];
+
+describe("parseHoldingsSecret", () => {
+  test("接受合法持仓", () => {
+    const parsed = parseHoldingsSecret(JSON.stringify(HOLDINGS), ["equity", "bonds"]);
+    expect(parsed).toEqual(HOLDINGS);
+  });
+
+  test("错误信息只用序号，不回显代码、分组或股数", () => {
+    const raw = JSON.stringify([{ symbol: "SECRETSYM", bucket: "unknown_bucket", shares: 777 }]);
+    let message = "";
+    try {
+      parseHoldingsSecret(raw, ["equity"]);
+    } catch (error) {
+      message = error.message;
+    }
+    expect(message).toContain("#1");
+    expect(message).not.toContain("SECRETSYM");
+    expect(message).not.toContain("777");
+    expect(message).not.toContain("unknown_bucket");
+  });
+
+  test("非 JSON 时报错且不回显原文", () => {
+    let message = "";
+    try {
+      parseHoldingsSecret("SECRETSYM=12", ["equity"]);
+    } catch (error) {
+      message = error.message;
+    }
+    expect(message).toContain("不是合法 JSON");
+    expect(message).not.toContain("SECRETSYM");
+  });
+
+  test("股数必须是正数", () => {
+    const raw = JSON.stringify([{ symbol: "FAKEEQ", bucket: "equity", shares: 0 }]);
+    expect(() => parseHoldingsSecret(raw, ["equity"])).toThrow("#1");
+  });
+});
+
+describe("lastCompletedUsSessionDate", () => {
+  const benchmarkBars = bars([["2026-11-25", 1], ["2026-11-26", 1], ["2026-11-27", 1]]);
+
+  test("美股盘中当天的 K 线还没收盘，不能算进去", () => {
+    // 2026-11-27 15:00 UTC = 纽约 10:00
+    expect(lastCompletedUsSessionDate(benchmarkBars, new Date("2026-11-27T15:00:00Z"))).toBe("2026-11-26");
+  });
+
+  test("收盘后当天算作已完成", () => {
+    // 2026-11-27 22:30 UTC = 纽约 17:30
+    expect(lastCompletedUsSessionDate(benchmarkBars, new Date("2026-11-27T22:30:00Z"))).toBe("2026-11-27");
+  });
+});
+
+describe("updatePublicData", () => {
+  const data = marketData({
+    // 11-25 市值：10×100 + 100×50p×1.25 = 1000 + 62.5 = 1062.5
+    equityBars: [["2026-11-25", 100], ["2026-11-26", 110], ["2026-11-27", 99]],
+    bondBars: [["2026-11-25", 50], ["2026-11-26", 50]], // 11-27 伦敦没有 K 线，沿用前一收盘
+    gbpBars: [["2026-11-25", 1.25], ["2026-11-26", 1.25], ["2026-11-27", 1.25]],
+    benchmarkBars: [["2026-11-25", 500, 400], ["2026-11-26", 510, 404], ["2026-11-27", 505, 402]],
+  });
+
+  test("首次运行以最近收盘日为起点，指数 = 100", () => {
+    const result = updatePublicData({
+      performance: [],
+      weights: [],
+      rebalances: [],
+      buckets: BUCKETS,
+      holdings: HOLDINGS,
+      market: data,
+      completedThrough: "2026-11-25",
+      today: "2026-11-25",
+    });
+    expect(result.performance).toEqual([{ date: "2026-11-25", index: 100, benchmarkIndex: 100 }]);
+    expect(result.weights).toEqual([{ date: "2026-11-25", weights: { equity: 94.1, bonds: 5.9 } }]);
+    expect(result.addedDates).toEqual(["2026-11-25"]);
+  });
+
+  test("按持仓市值链式累计收益，基准用复权价，漏掉的交易日一次补齐", () => {
+    const result = updatePublicData({
+      performance: [{ date: "2026-11-25", index: 100, benchmarkIndex: 100 }],
+      weights: [{ date: "2026-11-25", weights: { equity: 94.1, bonds: 5.9 } }],
+      rebalances: [],
+      buckets: BUCKETS,
+      holdings: HOLDINGS,
+      market: data,
+      completedThrough: "2026-11-27",
+      today: "2026-11-27",
+    });
+    // 11-26：1162.5 / 1062.5；11-27：从已存的 109.4118 继续乘 1052.5 / 1162.5 = 99.0589
+    // （按公开数据里存的四位小数链式计算）；基准 404/400、402/404
+    expect(result.addedDates).toEqual(["2026-11-26", "2026-11-27"]);
+    expect(result.performance[1]).toEqual({ date: "2026-11-26", index: 109.4118, benchmarkIndex: 101 });
+    expect(result.performance[2]).toEqual({ date: "2026-11-27", index: 99.0589, benchmarkIndex: 100.5 });
+    expect(result.weights[2]).toEqual({ date: "2026-11-27", weights: { equity: 94.1, bonds: 5.9 } });
+  });
+
+  test("已记录到最新收盘日时不重复追加", () => {
+    const existing = {
+      performance: [{ date: "2026-11-27", index: 100, benchmarkIndex: 100 }],
+      weights: [{ date: "2026-11-27", weights: { equity: 94.1, bonds: 5.9 } }],
+    };
+    const result = updatePublicData({
+      ...existing,
+      rebalances: [],
+      buckets: BUCKETS,
+      holdings: HOLDINGS,
+      market: data,
+      completedThrough: "2026-11-27",
+      today: "2026-11-27",
+    });
+    expect(result.addedDates).toEqual([]);
+    expect(result.performance).toEqual(existing.performance);
+    expect(result.weights).toEqual(existing.weights);
+  });
+
+  test("手动标记调仓时记录调仓前后的类别权重，不含金额和股数", () => {
+    const newHoldings = [
+      { symbol: "FAKEEQ", bucket: "equity", shares: 6 },
+      { symbol: "FAKEBD.L", bucket: "bonds", shares: 700 },
+    ];
+    const result = updatePublicData({
+      performance: [{ date: "2026-11-27", index: 100, benchmarkIndex: 100 }],
+      weights: [{ date: "2026-11-27", weights: { equity: 94.1, bonds: 5.9 } }],
+      rebalances: [],
+      buckets: BUCKETS,
+      holdings: newHoldings,
+      market: data,
+      completedThrough: "2026-11-27",
+      today: "2026-11-28",
+      rebalance: { reason: "band_breach", note: "股票超出区间" },
+    });
+    // 新持仓：6×99 = 594；700×50p×1.25 = 437.5；合计 1031.5
+    expect(result.rebalances).toEqual([
+      {
+        date: "2026-11-28",
+        reason: "band_breach",
+        note: "股票超出区间",
+        changes: [
+          { bucket: "equity", beforePercent: 94.1, afterPercent: 57.6 },
+          { bucket: "bonds", beforePercent: 5.9, afterPercent: 42.4 },
+        ],
+      },
+    ]);
+    expect(JSON.stringify(result.rebalances)).not.toMatch(/shares|FAKE|594|437/);
+  });
+
+  test("调仓原因不在允许列表里时拒绝", () => {
+    expect(() =>
+      updatePublicData({
+        performance: [{ date: "2026-11-27", index: 100, benchmarkIndex: 100 }],
+        weights: [{ date: "2026-11-27", weights: { equity: 94.1, bonds: 5.9 } }],
+        rebalances: [],
+        buckets: BUCKETS,
+        holdings: HOLDINGS,
+        market: data,
+        completedThrough: "2026-11-27",
+        today: "2026-11-28",
+        rebalance: { reason: "sold_everything", note: "" },
+      }),
+    ).toThrow("调仓原因");
+  });
+
+  test("某只持仓取不到价格时，报错只给序号不给代码", () => {
+    const broken = { ...data, holdingCharts: [data.holdingCharts[0], { currency: "GBp", bars: [] }] };
+    let message = "";
+    try {
+      updatePublicData({
+        performance: [{ date: "2026-11-25", index: 100, benchmarkIndex: 100 }],
+        weights: [],
+        rebalances: [],
+        buckets: BUCKETS,
+        holdings: HOLDINGS,
+        market: broken,
+        completedThrough: "2026-11-26",
+        today: "2026-11-26",
+      });
+    } catch (error) {
+      message = error.message;
+    }
+    expect(message).toContain("持仓 #2");
+    expect(message).not.toContain("FAKEBD");
+  });
+});

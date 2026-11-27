@@ -1,0 +1,33 @@
+{
+  "inceptionDate": null,
+  "benchmark": {
+    "id": "spy",
+    "label": "SPY（标普 500，含分红）"
+  },
+  "buckets": [
+    {
+      "id": "us_large_cap",
+      "label": "美股大盘",
+      "targetPercent": 30,
+      "bandPercent": 5
+    },
+    {
+      "id": "gold",
+      "label": "黄金",
+      "targetPercent": 20,
+      "bandPercent": 5
+    },
+    {
+      "id": "short_tips",
+      "label": "短期通胀保护美债",
+      "targetPercent": 15,
+      "bandPercent": 3.75
+    },
+    {
+      "id": "treasury_bills",
+      "label": "超短期美债",
+      "targetPercent": 35,
+      "bandPercent": 5
+    }
+  ]
+}
