@@ -4,6 +4,10 @@ on:
   schedule:
     # 美股收盘后（冬令时 UTC 21:00 / 夏令时 20:00）；GitHub 定时任务常晚几十分钟，脚本只用已收盘的 K 线
     - cron: "30 22 * * 1-5"
+    # GitHub 定时任务会被丢弃（2026-11-27 首次 22:30 就没触发），再加两次兜底；
+    # 脚本幂等，数据已是最新时不会提交
+    - cron: "17 1 * * 2-6"
+    - cron: "43 4 * * 2-6"
   workflow_dispatch:
     inputs:
       rebalance_reason:
