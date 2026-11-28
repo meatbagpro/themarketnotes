@@ -1,1 +1,11 @@
-[]
+[
+  {
+    "date": "2026-11-27",
+    "weights": {
+      "us_large_cap": 33,
+      "gold": 19.7,
+      "short_tips": 15,
+      "treasury_bills": 32.3
+    }
+  }
+]

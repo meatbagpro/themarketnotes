@@ -1,5 +1,5 @@
 {
-  "inceptionDate": null,
+  "inceptionDate": "2026-11-27",
   "benchmark": {
     "id": "spy",
     "label": "SPY（标普 500，含分红）"
