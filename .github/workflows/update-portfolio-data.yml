@@ -32,7 +32,15 @@ permissions:
 jobs:
   update:
     runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.commit.outputs.changed }}
     steps:
+      - name: 触发来源
+        # 定时任务常被 GitHub 推迟数小时，打印是哪条 cron 触发的，便于核对延迟（只含 cron 表达式，无隐私信息）
+        env:
+          TRIGGER_EVENT: ${{ github.event_name }}
+          TRIGGER_SCHEDULE: ${{ github.event.schedule }}
+        run: echo "触发：$TRIGGER_EVENT ${TRIGGER_SCHEDULE:-}，开始时间 $(date -u +%FT%TZ)"
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
       - run: bun test
@@ -48,19 +56,24 @@ jobs:
           FORBIDDEN_TERMS: ${{ secrets.FORBIDDEN_TERMS }}
         run: bun scripts/check-public-data.mjs
       - name: 提交数据
+        id: commit
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add site/data
           if git diff --cached --quiet; then
             echo "数据没有变化"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
           else
             git commit -m "data: 更新组合数据"
             git push
+            echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
 
-  # 用 GITHUB_TOKEN 推送的提交不会触发 push 事件，所以这里显式调用发布流程
+  # 用 GITHUB_TOKEN 推送的提交不会触发 push 事件，所以这里显式调用发布流程；
+  # 每天三次定时里只有一次会产生新数据，没变化就不重复部署
   deploy:
     needs: update
+    if: needs.update.outputs.changed == 'true'
     uses: ./.github/workflows/publish-site.yml
     secrets: inherit
