@@ -41,7 +41,7 @@ jobs:
           TRIGGER_EVENT: ${{ github.event_name }}
           TRIGGER_SCHEDULE: ${{ github.event.schedule }}
         run: echo "触发：$TRIGGER_EVENT ${TRIGGER_SCHEDULE:-}，开始时间 $(date -u +%FT%TZ)"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
       - run: bun test
       - name: 计算公开数据
