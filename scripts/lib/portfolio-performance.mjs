@@ -23,7 +23,7 @@ export function parseHoldingsSecret(raw, bucketIds) {
   if (!Array.isArray(parsed) || parsed.length === 0) {
     throw new Error("PORTFOLIO_HOLDINGS 必须是非空数组");
   }
-  return parsed.map((holding, index) => {
+  const holdings = parsed.map((holding, index) => {
     const label = `持仓 #${index + 1}`;
     if (typeof holding?.symbol !== "string" || holding.symbol.trim() === "") {
       throw new Error(`${label} 缺少 symbol`);
@@ -31,11 +31,16 @@ export function parseHoldingsSecret(raw, bucketIds) {
     if (!bucketIds.includes(holding.bucket)) {
       throw new Error(`${label} 的 bucket 不在 portfolio.json 的类别里`);
     }
-    if (typeof holding.shares !== "number" || !(holding.shares > 0)) {
-      throw new Error(`${label} 的 shares 必须是正数`);
+    if (typeof holding.shares !== "number" || !(holding.shares >= 0)) {
+      throw new Error(`${label} 的 shares 必须是非负数`);
     }
     return { symbol: holding.symbol.trim(), bucket: holding.bucket, shares: holding.shares };
   });
+  // 临时持仓（如待转换的同类 ETF）清仓后股数填 0，与 n8n「更新再平衡持仓」表单一致；
+  // 之前要求必须 > 0，填 0 会让当天更新失败。股数为 0 的直接忽略，也不再去取它的行情
+  const heldHoldings = holdings.filter((holding) => holding.shares > 0);
+  if (heldHoldings.length === 0) throw new Error("PORTFOLIO_HOLDINGS 里没有任何股数大于 0 的持仓");
+  return heldHoldings;
 }
 
 function newYorkClock(now) {

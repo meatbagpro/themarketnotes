@@ -12,7 +12,7 @@
 
 | 名称 | 内容 |
 |---|---|
-| `PORTFOLIO_HOLDINGS` | `[{"symbol":"<Yahoo 代码>","bucket":"<portfolio.json 里的类别 id>","shares":<股数>}]` |
+| `PORTFOLIO_HOLDINGS` | `[{"symbol":"<Yahoo 代码>","bucket":"<portfolio.json 里的类别 id>","shares":<股数>}]`；同一类别可以有多只，清仓的填 0 即可 |
 | `FORBIDDEN_TERMS` | 不允许出现在仓库里的词，逗号分隔（持仓代码、券商名等） |
 
 Actions 日志是公开的：脚本只打印日期，错误信息只用「持仓 #序号」，不要在工作流里加任何会打印持仓的调试输出。

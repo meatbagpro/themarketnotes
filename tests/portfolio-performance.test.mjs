@@ -60,9 +60,22 @@ describe("parseHoldingsSecret", () => {
     expect(message).not.toContain("SECRETSYM");
   });
 
-  test("股数必须是正数", () => {
-    const raw = JSON.stringify([{ symbol: "FAKEEQ", bucket: "equity", shares: 0 }]);
+  test("股数不能为负", () => {
+    const raw = JSON.stringify([{ symbol: "FAKEEQ", bucket: "equity", shares: -1 }]);
     expect(() => parseHoldingsSecret(raw, ["equity"])).toThrow("#1");
+  });
+
+  test("清仓后股数填 0 的临时持仓被忽略（与 n8n 表单「没有持仓填 0」一致）", () => {
+    const raw = JSON.stringify([
+      { symbol: "FAKEEQ", bucket: "equity", shares: 10 },
+      { symbol: "FAKETEMP", bucket: "equity", shares: 0 },
+    ]);
+    expect(parseHoldingsSecret(raw, ["equity"])).toEqual([{ symbol: "FAKEEQ", bucket: "equity", shares: 10 }]);
+  });
+
+  test("全部股数为 0 时报错", () => {
+    const raw = JSON.stringify([{ symbol: "FAKEEQ", bucket: "equity", shares: 0 }]);
+    expect(() => parseHoldingsSecret(raw, ["equity"])).toThrow("没有任何股数大于 0");
   });
 });
 
