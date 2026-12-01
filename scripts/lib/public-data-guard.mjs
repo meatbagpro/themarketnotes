@@ -95,7 +95,7 @@ export function findForbiddenTerms(files, rawTerms) {
     .filter(Boolean);
   const hits = [];
   terms.forEach((term, termIndex) => {
-    // 用「前后不是字母数字」代替 \b，这样含点号的代码（如 X.L）也能整词匹配
+    // 用「前后不是字母数字」代替 \b，这样含点号的代码（如 X.Y）也能整词匹配
     const pattern = new RegExp(`(?<![A-Za-z0-9])${escapeRegExp(term)}(?![A-Za-z0-9])`, "i");
     for (const file of files) {
       if (pattern.test(file.content)) hits.push(`第 ${termIndex + 1} 个禁用词出现在 ${file.path}`);

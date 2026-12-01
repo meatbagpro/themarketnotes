@@ -19,14 +19,22 @@ function parseChart(body) {
   const timeZone = result.meta.exchangeTimezoneName;
   const closes = result.indicators.quote[0].close;
   const adjCloses = result.indicators.adjclose?.[0]?.adjclose ?? closes;
-  const bars = result.timestamp
-    .map((timestamp, index) => ({
-      date: localDate(timestamp, timeZone),
-      close: closes[index],
-      adjClose: adjCloses[index],
-    }))
-    .filter((bar) => bar.close > 0);
-  return { currency: result.meta.currency, bars };
+  const bars = result.timestamp.map((timestamp, index) => ({
+    date: localDate(timestamp, timeZone),
+    close: closes[index],
+    adjClose: adjCloses[index],
+  }));
+  // Yahoo 对部分非美国交易所，当天的日线收盘价经常一直是 null（收盘几小时后仍未填），
+  // 而 meta.regularMarketPrice 已是当天收盘价。以前直接丢掉空 K 线，导致当天沿用了上一交易日的价格
+  // （2026-11-30 的数据点因此计错）。只补 regularMarketTime 同一天的那根，其余空 K 线仍丢掉
+  const last = bars.at(-1);
+  const metaDate = result.meta.regularMarketTime ? localDate(result.meta.regularMarketTime, timeZone) : null;
+  if (last && !(last.close > 0) && metaDate === last.date && result.meta.regularMarketPrice > 0) {
+    // 当天的复权价就等于收盘价（复权只调整更早的价格）
+    last.close = result.meta.regularMarketPrice;
+    last.adjClose = result.meta.regularMarketPrice;
+  }
+  return { currency: result.meta.currency, bars: bars.filter((bar) => bar.close > 0) };
 }
 
 export async function fetchDailyChart(symbol, { range = "3mo", fetchImpl = fetch } = {}) {

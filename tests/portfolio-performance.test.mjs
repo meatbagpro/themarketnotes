@@ -26,7 +26,7 @@ function marketData({ equityBars, bondBars, gbpBars, benchmarkBars }) {
 
 const HOLDINGS = [
   { symbol: "FAKEEQ", bucket: "equity", shares: 10 },
-  { symbol: "FAKEBD.L", bucket: "bonds", shares: 100 },
+  { symbol: "FAKEBD", bucket: "bonds", shares: 100 },
 ];
 
 describe("parseHoldingsSecret", () => {
@@ -97,7 +97,7 @@ describe("updatePublicData", () => {
   const data = marketData({
     // 11-25 市值：10×100 + 100×50p×1.25 = 1000 + 62.5 = 1062.5
     equityBars: [["2026-11-25", 100], ["2026-11-26", 110], ["2026-11-27", 99]],
-    bondBars: [["2026-11-25", 50], ["2026-11-26", 50]], // 11-27 伦敦没有 K 线，沿用前一收盘
+    bondBars: [["2026-11-25", 50], ["2026-11-26", 50]], // 11-27 该市场没有 K 线，沿用前一收盘
     gbpBars: [["2026-11-25", 1.25], ["2026-11-26", 1.25], ["2026-11-27", 1.25]],
     benchmarkBars: [["2026-11-25", 500, 400], ["2026-11-26", 510, 404], ["2026-11-27", 505, 402]],
   });
@@ -137,6 +137,58 @@ describe("updatePublicData", () => {
     expect(result.weights[2]).toEqual({ date: "2026-11-27", weights: { equity: 94.1, bonds: 5.9 } });
   });
 
+  test("收益指数按含分红的复权价计算，权重仍按实际收盘价", () => {
+    // 债券 ETF 除息：收盘价 100 → 99.7（派 0.3），复权价把前一天调成 99.4012，总回报 = 0
+    const dividendHoldings = [{ symbol: "FAKEBILL", bucket: "bonds", shares: 10 }];
+    const dividendMarket = {
+      holdingCharts: [
+        { currency: "USD", bars: bars([["2026-11-27", 100, 99.4012], ["2026-11-30", 99.7, 99.4012]]) },
+      ],
+      usdRateCharts: {},
+      benchmarkChart: { currency: "USD", bars: bars([["2026-11-27", 500], ["2026-11-30", 500]]) },
+    };
+    const result = updatePublicData({
+      performance: [{ date: "2026-11-27", index: 100, benchmarkIndex: 100 }],
+      weights: [{ date: "2026-11-27", weights: { equity: 0, bonds: 100 } }],
+      rebalances: [],
+      buckets: BUCKETS,
+      holdings: dividendHoldings,
+      market: dividendMarket,
+      completedThrough: "2026-11-30",
+      today: "2026-11-30",
+    });
+    expect(result.performance[1]).toEqual({ date: "2026-11-30", index: 100, benchmarkIndex: 100 });
+  });
+
+  test("多只持仓时按前一日市值加权各自的复权收益", () => {
+    // 前一日市值：股票 10×100=1000，债券 10×100=1000；股票复权 +10%，债券除息后复权收益 0
+    const twoHoldings = [
+      { symbol: "FAKEEQ", bucket: "equity", shares: 10 },
+      { symbol: "FAKEBILL", bucket: "bonds", shares: 10 },
+    ];
+    const twoMarket = {
+      holdingCharts: [
+        { currency: "USD", bars: bars([["2026-11-27", 100], ["2026-11-30", 110]]) },
+        { currency: "USD", bars: bars([["2026-11-27", 100, 99.4012], ["2026-11-30", 99.7, 99.4012]]) },
+      ],
+      usdRateCharts: {},
+      benchmarkChart: { currency: "USD", bars: bars([["2026-11-27", 500], ["2026-11-30", 500]]) },
+    };
+    const result = updatePublicData({
+      performance: [{ date: "2026-11-27", index: 100, benchmarkIndex: 100 }],
+      weights: [{ date: "2026-11-27", weights: { equity: 50, bonds: 50 } }],
+      rebalances: [],
+      buckets: BUCKETS,
+      holdings: twoHoldings,
+      market: twoMarket,
+      completedThrough: "2026-11-30",
+      today: "2026-11-30",
+    });
+    expect(result.performance[1].index).toBe(105);
+    // 权重按实际收盘：1100 / (1100 + 997)
+    expect(result.weights[1].weights).toEqual({ equity: 52.5, bonds: 47.5 });
+  });
+
   test("已记录到最新收盘日时不重复追加", () => {
     const existing = {
       performance: [{ date: "2026-11-27", index: 100, benchmarkIndex: 100 }],
@@ -159,7 +211,7 @@ describe("updatePublicData", () => {
   test("手动标记调仓时记录调仓前后的类别权重，不含金额和股数", () => {
     const newHoldings = [
       { symbol: "FAKEEQ", bucket: "equity", shares: 6 },
-      { symbol: "FAKEBD.L", bucket: "bonds", shares: 700 },
+      { symbol: "FAKEBD", bucket: "bonds", shares: 700 },
     ];
     const result = updatePublicData({
       performance: [{ date: "2026-11-27", index: 100, benchmarkIndex: 100 }],

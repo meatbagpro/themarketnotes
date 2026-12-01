@@ -7,7 +7,7 @@ import { runUpdate } from "../scripts/update-public-data.mjs";
 // 公开仓库的 Actions 日志所有人可见：整次运行的输出里不能出现代码、股数或金额
 const HOLDINGS = [
   { symbol: "FAKEEQ", bucket: "equity", shares: 4321 },
-  { symbol: "FAKEBD.L", bucket: "bonds", shares: 8765 },
+  { symbol: "FAKEBD", bucket: "bonds", shares: 8765 },
 ];
 
 const PORTFOLIO = {
@@ -21,7 +21,7 @@ const PORTFOLIO = {
 
 const CHARTS = {
   FAKEEQ: { currency: "USD", bars: [{ date: "2026-11-27", close: 100, adjClose: 100 }] },
-  "FAKEBD.L": { currency: "GBp", bars: [{ date: "2026-11-27", close: 50, adjClose: 50 }] },
+  "FAKEBD": { currency: "GBp", bars: [{ date: "2026-11-27", close: 50, adjClose: 50 }] },
   "GBPUSD=X": { currency: "USD", bars: [{ date: "2026-11-27", close: 1.25, adjClose: 1.25 }] },
   SPY: { currency: "USD", bars: [{ date: "2026-11-27", close: 500, adjClose: 500 }] },
 };
@@ -73,7 +73,7 @@ describe("runUpdate", () => {
       dataDir,
       now: new Date("2026-11-27T22:30:00Z"),
       fetchChart: async (symbol) => {
-        if (symbol === "FAKEBD.L") throw new Error(`404 for https://query1.finance.yahoo.com/v8/finance/chart/${symbol}`);
+        if (symbol === "FAKEBD") throw new Error(`404 for https://query1.finance.yahoo.com/v8/finance/chart/${symbol}`);
         return CHARTS[symbol];
       },
       log,

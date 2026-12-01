@@ -3,18 +3,18 @@
     "date": "2026-11-27",
     "weights": {
       "us_large_cap": 33,
-      "gold": 19.7,
+      "gold": 19.9,
       "short_tips": 15,
-      "treasury_bills": 32.3
+      "treasury_bills": 32.1
     }
   },
   {
     "date": "2026-11-30",
     "weights": {
-      "us_large_cap": 33.1,
+      "us_large_cap": 33.2,
       "gold": 19.9,
       "short_tips": 14.9,
-      "treasury_bills": 32.1
+      "treasury_bills": 32
     }
   }
 ]

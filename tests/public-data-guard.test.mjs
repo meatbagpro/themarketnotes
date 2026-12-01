@@ -80,7 +80,7 @@ describe("findForbiddenTerms", () => {
   test("按整词匹配，避免 SPY 误伤 SPYX 之类的子串，也不会漏掉标点相邻的情况", () => {
     expect(findForbiddenTerms([{ path: "a", content: "SPYX" }], "SPY")).toEqual([]);
     expect(findForbiddenTerms([{ path: "a", content: "(SPY)" }], "SPY")).toEqual(["第 1 个禁用词出现在 a"]);
-    expect(findForbiddenTerms([{ path: "a", content: "x.L" }], "X.L")).toEqual(["第 1 个禁用词出现在 a"]);
+    expect(findForbiddenTerms([{ path: "a", content: "x.y" }], "X.Y")).toEqual(["第 1 个禁用词出现在 a"]);
   });
 
   test("禁用词列表为空时不报", () => {

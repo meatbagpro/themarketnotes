@@ -71,7 +71,7 @@ export function lastCompletedUsSessionDate(benchmarkBars, now) {
   return completed.at(-1) ?? null;
 }
 
-// 取某日（含）之前最近的一根 K 线：欧洲和美国假期不同，某个市场休市时沿用前一收盘价
+// 取某日（含）之前最近的一根 K 线：各市场假期不同，某个市场休市时沿用前一收盘价
 function barOnOrBefore(chart, date) {
   let found = null;
   for (const bar of chart?.bars ?? []) {
@@ -82,7 +82,7 @@ function barOnOrBefore(chart, date) {
 
 function usdRateOn(currency, date, usdRateCharts) {
   if (currency === "USD") return 1;
-  // 伦敦部分 ETF 以便士报价
+  // 部分交易所的 ETF 以便士（GBp/GBX）报价
   if (currency === "GBp" || currency === "GBX") return usdRateOn("GBP", date, usdRateCharts) / 100;
   const bar = barOnOrBefore(usdRateCharts[currency], date);
   if (!bar || !(bar.close > 0)) // 币种也会暗示上市地，日志里不写具体币种
@@ -103,6 +103,31 @@ function bucketValuesOn(date, holdings, market, buckets) {
   return values;
 }
 
+/**
+ * 组合在 previousDate → date 之间的总回报倍数：按前一日实际市值加权，各持仓用复权价的涨幅。
+ * 以前直接用收盘价市值之比，派息 ETF（月度/季度派息）除息日的价格下跳会被算成亏损，
+ * 而基准 SPY 用的是复权价，两者口径不一致。汇率变动仍按两日汇率之比计入。
+ */
+function portfolioTotalReturnRatio(date, previousDate, holdings, market) {
+  let previousValue = 0;
+  let grownValue = 0;
+  holdings.forEach((holding, index) => {
+    const chart = market.holdingCharts[index];
+    const bar = barOnOrBefore(chart, date);
+    const previousBar = barOnOrBefore(chart, previousDate);
+    if (!bar || !previousBar || !(bar.adjClose > 0) || !(previousBar.adjClose > 0)) {
+      throw new Error(`持仓 #${index + 1} 在 ${previousDate}–${date} 之间没有有效复权价`);
+    }
+    const previousRate = usdRateOn(chart.currency, previousDate, market.usdRateCharts);
+    const rate = usdRateOn(chart.currency, date, market.usdRateCharts);
+    const value = holding.shares * previousBar.close * previousRate;
+    previousValue += value;
+    grownValue += value * (bar.adjClose / previousBar.adjClose) * (rate / previousRate);
+  });
+  if (!(previousValue > 0)) throw new Error("组合市值为 0，无法计算收益");
+  return grownValue / previousValue;
+}
+
 const sumValues = (values) => Object.values(values).reduce((sum, value) => sum + value, 0);
 
 function weightsFrom(values, buckets) {
@@ -120,7 +145,7 @@ function benchmarkAdjCloseOn(date, market) {
 /**
  * 把截至 completedThrough 的收盘数据追加到公开数据里。
  *
- * 收益用「当前持仓」逐日链式计算：每天的涨跌 = 当前持仓在今天收盘的市值 / 在上一个记录日收盘的市值。
+ * 收益用「当前持仓」逐日链式计算：每天的涨跌 = 当前持仓按上一记录日市值加权的复权总回报（含分红）。
  * 入金、出金和调仓只改变持仓本身，不会被算成收益，相当于按日的时间加权收益率。
  */
 export function updatePublicData({
@@ -154,9 +179,7 @@ export function updatePublicData({
     for (const date of sessionDates) {
       const previous = nextPerformance.at(-1);
       if (date <= previous.date) continue;
-      const portfolioRatio =
-        sumValues(bucketValuesOn(date, holdings, market, buckets)) /
-        sumValues(bucketValuesOn(previous.date, holdings, market, buckets));
+      const portfolioRatio = portfolioTotalReturnRatio(date, previous.date, holdings, market);
       const benchmarkRatio = benchmarkAdjCloseOn(date, market) / benchmarkAdjCloseOn(previous.date, market);
       nextPerformance.push({
         date,
