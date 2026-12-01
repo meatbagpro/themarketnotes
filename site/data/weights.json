@@ -16,5 +16,14 @@
       "short_tips": 14.9,
       "treasury_bills": 32
     }
+  },
+  {
+    "date": "2026-12-01",
+    "weights": {
+      "us_large_cap": 33.5,
+      "gold": 19.7,
+      "short_tips": 14.8,
+      "treasury_bills": 31.9
+    }
   }
 ]
