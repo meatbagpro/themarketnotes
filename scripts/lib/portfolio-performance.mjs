@@ -7,6 +7,9 @@
 export const REBALANCE_REASONS = ["band_breach", "new_cash", "target_change", "manual"];
 
 const INDEX_DECIMALS = 4;
+// Yahoo 常在除息后一两天才登记分红（复权价也随之调整），所以每次运行都重算最近几个点的收益指数；
+// 2026-12-01 一只月度派息 ETF 除息当天就因此被记成了亏损
+const RECOMPUTE_RECENT_SESSIONS = 5;
 const WEIGHT_DECIMALS = 1;
 // 纽约时间 16:20 之后才把当天 K 线当作收盘价（留出收盘集合竞价和数据延迟）
 const US_CLOSE_MINUTES = 16 * 60 + 20;
@@ -176,6 +179,31 @@ export function updatePublicData({
     nextWeights.push({ date: completedThrough, weights: weightsFrom(bucketValuesOn(completedThrough, holdings, market, buckets), buckets) });
     addedDates.push(completedThrough);
   } else {
+    // 重算窗口：最近 RECOMPUTE_RECENT_SESSIONS 个点，但不动起始日（恒为 100），
+    // 也不跨过最近一次调仓——旧股数没有保存，用新持仓重算调仓前的收益是错的。
+    // 只重算收益指数（组合和基准）；过去的权重反映当时的持仓，保持不变
+    const lastRebalanceDate = rebalances.at(-1)?.date;
+    let recomputeFrom = Math.max(1, nextPerformance.length - RECOMPUTE_RECENT_SESSIONS);
+    while (
+      recomputeFrom < nextPerformance.length &&
+      lastRebalanceDate &&
+      nextPerformance[recomputeFrom - 1].date < lastRebalanceDate
+    ) {
+      recomputeFrom += 1;
+    }
+    for (let i = recomputeFrom; i < nextPerformance.length; i += 1) {
+      const previous = nextPerformance[i - 1];
+      const { date } = nextPerformance[i];
+      nextPerformance[i] = {
+        date,
+        index: round(previous.index * portfolioTotalReturnRatio(date, previous.date, holdings, market), INDEX_DECIMALS),
+        benchmarkIndex: round(
+          previous.benchmarkIndex * (benchmarkAdjCloseOn(date, market) / benchmarkAdjCloseOn(previous.date, market)),
+          INDEX_DECIMALS,
+        ),
+      };
+    }
+
     for (const date of sessionDates) {
       const previous = nextPerformance.at(-1);
       if (date <= previous.date) continue;

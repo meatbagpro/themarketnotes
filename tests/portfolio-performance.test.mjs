@@ -189,6 +189,95 @@ describe("updatePublicData", () => {
     expect(result.weights[1].weights).toEqual({ equity: 52.5, bonds: 47.5 });
   });
 
+  describe("最近几个交易日的指数每次重算（Yahoo 常延迟一两天才登记分红）", () => {
+    const billHoldings = [{ symbol: "FAKEBILL", bucket: "bonds", shares: 10 }];
+    // 除息日 12-01：收盘 100 → 99.7；Yahoo 补登分红后，之前的复权价被调低
+    const postedMarket = {
+      holdingCharts: [
+        {
+          currency: "USD",
+          bars: bars([
+            ["2026-11-27", 100, 99.7],
+            ["2026-11-30", 100, 99.7],
+            ["2026-12-01", 99.7, 99.7],
+            ["2026-12-02", 99.71, 99.71],
+          ]),
+        },
+      ],
+      usdRateCharts: {},
+      benchmarkChart: {
+        currency: "USD",
+        bars: bars([["2026-11-27", 500], ["2026-11-30", 500], ["2026-12-01", 500], ["2026-12-02", 500]]),
+      },
+    };
+    // 上次运行时分红还没登记，12-01 被记成了 -0.3%
+    const storedPerformance = [
+      { date: "2026-11-27", index: 100, benchmarkIndex: 100 },
+      { date: "2026-11-30", index: 100, benchmarkIndex: 100 },
+      { date: "2026-12-01", index: 99.7, benchmarkIndex: 100 },
+    ];
+    const storedWeights = storedPerformance.map((p) => ({ date: p.date, weights: { equity: 0, bonds: 100 } }));
+
+    test("分红补登后，已写入的点被修正，并继续追加新交易日", () => {
+      const result = updatePublicData({
+        performance: storedPerformance,
+        weights: storedWeights,
+        rebalances: [],
+        buckets: BUCKETS,
+        holdings: billHoldings,
+        market: postedMarket,
+        completedThrough: "2026-12-02",
+        today: "2026-12-02",
+      });
+      expect(result.performance).toEqual([
+        { date: "2026-11-27", index: 100, benchmarkIndex: 100 },
+        { date: "2026-11-30", index: 100, benchmarkIndex: 100 },
+        { date: "2026-12-01", index: 100, benchmarkIndex: 100 },
+        { date: "2026-12-02", index: 100.01, benchmarkIndex: 100 },
+      ]);
+      // 过去的权重反映当时的持仓，不重算
+      expect(result.weights.slice(0, 3)).toEqual(storedWeights);
+      expect(result.addedDates).toEqual(["2026-12-02"]);
+    });
+
+    test("不跨过最近一次调仓重算（旧股数没有保存）", () => {
+      const result = updatePublicData({
+        performance: storedPerformance,
+        weights: storedWeights,
+        rebalances: [{ date: "2026-12-01", reason: "manual", note: "", changes: [] }],
+        buckets: BUCKETS,
+        holdings: billHoldings,
+        market: postedMarket,
+        completedThrough: "2026-12-02",
+        today: "2026-12-02",
+      });
+      expect(result.performance.slice(0, 3)).toEqual(storedPerformance);
+      expect(result.performance[3]).toEqual({ date: "2026-12-02", index: 99.71, benchmarkIndex: 100 });
+    });
+
+    test("只重算最近 5 个交易日，更早的点保持不变，起始日永远是 100", () => {
+      const dates = ["2026-11-20", "2026-11-23", "2026-11-24", "2026-11-25", "2026-11-27", "2026-11-30", "2026-12-01", "2026-12-02"];
+      const flatMarket = {
+        holdingCharts: [{ currency: "USD", bars: bars(dates.map((d) => [d, 100])) }],
+        usdRateCharts: {},
+        benchmarkChart: { currency: "USD", bars: bars(dates.map((d) => [d, 500])) },
+      };
+      // 存量数据故意和行情不一致：最后 5 个点从窗口前一点（101）按持平行情重算，窗口外的点保持原值
+      const stored = dates.map((date, i) => ({ date, index: i === 0 ? 100 : 100 + i * 0.5, benchmarkIndex: 100 }));
+      const result = updatePublicData({
+        performance: stored,
+        weights: stored.map((p) => ({ date: p.date, weights: { equity: 0, bonds: 100 } })),
+        rebalances: [],
+        buckets: BUCKETS,
+        holdings: billHoldings,
+        market: flatMarket,
+        completedThrough: "2026-12-02",
+        today: "2026-12-02",
+      });
+      expect(result.performance.map((p) => p.index)).toEqual([100, 100.5, 101, 101, 101, 101, 101, 101]);
+    });
+  });
+
   test("已记录到最新收盘日时不重复追加", () => {
     const existing = {
       performance: [{ date: "2026-11-27", index: 100, benchmarkIndex: 100 }],
