@@ -88,7 +88,6 @@ function usdRateOn(currency, date, usdRateCharts) {
   // 部分交易所的 ETF 以便士（GBp/GBX）报价
   if (currency === "GBp" || currency === "GBX") return usdRateOn("GBP", date, usdRateCharts) / 100;
   const bar = barOnOrBefore(usdRateCharts[currency], date);
-  if (!bar || !(bar.close > 0)) // 币种也会暗示上市地，日志里不写具体币种
   // 币种也会暗示上市地，日志里不写具体币种
   if (!bar || !(bar.close > 0)) throw new Error(`缺少非美元持仓的汇率（${date}）`);
   return bar.close;
@@ -181,9 +180,13 @@ export function updatePublicData({
   } else {
     // 重算窗口：最近 RECOMPUTE_RECENT_SESSIONS 个点，但不动起始日（恒为 100），
     // 也不跨过最近一次调仓——旧股数没有保存，用新持仓重算调仓前的收益是错的。
-    // 只重算收益指数（组合和基准）；过去的权重反映当时的持仓，保持不变
+    // 只重算收益指数（组合和基准）；过去的权重反映当时的持仓，保持不变。
+    // 记录调仓的这次运行整段跳过：调仓事件还没写进 rebalances，而传进来的已经是新持仓，
+    // 不跳过就会用新持仓改写调仓前几天的收益
     const lastRebalanceDate = rebalances.at(-1)?.date;
-    let recomputeFrom = Math.max(1, nextPerformance.length - RECOMPUTE_RECENT_SESSIONS);
+    let recomputeFrom = rebalance
+      ? nextPerformance.length
+      : Math.max(1, nextPerformance.length - RECOMPUTE_RECENT_SESSIONS);
     while (
       recomputeFrom < nextPerformance.length &&
       lastRebalanceDate &&

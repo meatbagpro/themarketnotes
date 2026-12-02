@@ -240,6 +240,22 @@ describe("updatePublicData", () => {
       expect(result.addedDates).toEqual(["2026-12-02"]);
     });
 
+    test("记录调仓的那次运行不重算历史（此时拿到的已经是新持仓）", () => {
+      const result = updatePublicData({
+        performance: storedPerformance,
+        weights: storedWeights,
+        rebalances: [],
+        buckets: BUCKETS,
+        holdings: billHoldings,
+        market: postedMarket,
+        completedThrough: "2026-12-01",
+        today: "2026-12-02",
+        rebalance: { reason: "manual", note: "" },
+      });
+      expect(result.performance).toEqual(storedPerformance);
+      expect(result.rebalances).toHaveLength(1);
+    });
+
     test("不跨过最近一次调仓重算（旧股数没有保存）", () => {
       const result = updatePublicData({
         performance: storedPerformance,
