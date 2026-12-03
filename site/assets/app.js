@@ -31,6 +31,8 @@ const el = (tag, className, text) => {
 
 const formatSigned = (value, digits = 2) =>
   value === null ? "—" : `${value > 0 ? "+" : ""}${value.toFixed(digits)}%`;
+// 两个收益率相减的结果单位是「百分点」，不带 %，避免被读成相对比例
+const formatPoints = (value, digits = 2) => (value === null ? "—" : `${value > 0 ? "+" : ""}${value.toFixed(digits)}`);
 const signClass = (value) => (value === null || value === 0 ? "" : value > 0 ? "positive" : "negative");
 
 function chartOptions(container) {
@@ -43,6 +45,9 @@ function chartOptions(container) {
     rightPriceScale: { borderVisible: false },
     timeScale: { borderVisible: false },
     crosshair: { mode: 0 },
+    // 关掉图表自带的拖动和缩放：手机上手指落在图表上时页面会滚不动，数据点少时还能把曲线拖出画面
+    handleScroll: false,
+    handleScale: false,
     localization: { locale: "zh-CN" },
   };
 }
@@ -51,16 +56,46 @@ function fitOnResize(chart, container) {
   new ResizeObserver(() => chart.applyOptions({ width: container.clientWidth })).observe(container);
 }
 
+// 图例同时显示数值：默认是最新一天，鼠标或手指移到图上时显示所指那天
 function renderLegend(container, items) {
+  const dateNode = el("span", "legend-date");
+  const valueNodes = items.map(() => el("span", "legend-value"));
   container.replaceChildren(
-    ...items.map(({ color, label }) => {
-      const item = el("span");
+    dateNode,
+    ...items.map(({ color, label }, index) => {
+      const item = el("span", "legend-item");
       const swatch = el("span", "legend-swatch");
       swatch.style.background = color;
-      item.append(swatch, label);
+      item.append(swatch, label, valueNodes[index]);
       return item;
     }),
   );
+  return ({ date, values }) => {
+    dateNode.textContent = date;
+    values.forEach((text, index) => {
+      valueNodes[index].textContent = text;
+    });
+  };
+}
+
+// 十字线回调里的 time 可能是字符串，也可能是 { year, month, day }
+const timeToDate = (time) =>
+  typeof time === "string"
+    ? time
+    : `${time.year}-${String(time.month).padStart(2, "0")}-${String(time.day).padStart(2, "0")}`;
+
+function followCrosshair(chart, seriesList, formatValue, latest, setLegend) {
+  setLegend(latest);
+  chart.subscribeCrosshairMove((param) => {
+    if (!param.time || !param.point) return setLegend(latest);
+    setLegend({
+      date: timeToDate(param.time),
+      values: seriesList.map((series) => {
+        const point = param.seriesData.get(series);
+        return point ? formatValue(point.value) : "—";
+      }),
+    });
+  });
 }
 
 function renderEmpty(container, text) {
@@ -77,6 +112,7 @@ function renderStats(container, performance) {
           ? totalReturnPercent(performance) - totalReturnPercent(performance, "benchmarkIndex")
           : null,
       sub: `SPY ${formatSigned(totalReturnPercent(performance, "benchmarkIndex"))}`,
+      unit: "个百分点",
     },
     { label: "今年以来", value: yearToDateReturnPercent(performance), sub: "" },
     { label: "最大回撤", value: maxDrawdownPercent(performance), sub: "" },
@@ -88,14 +124,12 @@ function renderStats(container, performance) {
     },
   ];
   container.replaceChildren(
-    ...stats.map(({ label, value, sub, unsigned }) => {
+    ...stats.map(({ label, value, sub, unsigned, unit }) => {
       const card = el("div", "stat");
-      const valueText = unsigned && value !== null ? `${value.toFixed(2)}%` : formatSigned(value);
-      card.append(
-        el("div", "stat-label", label),
-        el("div", `stat-value ${unsigned ? "" : signClass(value)}`, valueText),
-        el("div", "stat-sub", sub),
-      );
+      const valueText = unit ? formatPoints(value) : unsigned && value !== null ? `${value.toFixed(2)}%` : formatSigned(value);
+      const valueNode = el("div", `stat-value ${unsigned ? "" : signClass(value)}`, valueText);
+      if (unit && value !== null) valueNode.append(el("span", "stat-unit", unit));
+      card.append(el("div", "stat-label", label), valueNode, el("div", "stat-sub", sub));
       return card;
     }),
   );
@@ -103,15 +137,40 @@ function renderStats(container, performance) {
 
 function renderPerformanceChart(container, legend, performance, rebalances, benchmarkLabel) {
   if (performance.length === 0) return renderEmpty(container, "首个收盘日之后开始记录");
-  renderLegend(legend, [
+  const setLegend = renderLegend(legend, [
     { color: "#1f6feb", label: "组合" },
     { color: "#9ca3af", label: benchmarkLabel },
   ]);
+  // 纵轴用自起始日的累计涨跌幅，和上面卡片的口径一致（数据文件里存的是起始日 = 100 的指数）
+  const changePercent = (value, base) => (value / base - 1) * 100;
+  const seriesOptions = {
+    lineWidth: 2,
+    priceLineVisible: false,
+    // 最新值已经显示在图例里；右轴上的最新值标签会盖住刻度
+    lastValueVisible: false,
+    priceFormat: { type: "custom", minMove: 0.01, formatter: (value) => formatSigned(value) },
+  };
   const chart = createChart(container, chartOptions(container));
-  const benchmarkSeries = chart.addSeries(LineSeries, { color: "#9ca3af", lineWidth: 2, priceLineVisible: false });
-  const portfolioSeries = chart.addSeries(LineSeries, { color: "#1f6feb", lineWidth: 2, priceLineVisible: false });
-  benchmarkSeries.setData(performance.map((p) => ({ time: p.date, value: p.benchmarkIndex })));
-  portfolioSeries.setData(performance.map((p) => ({ time: p.date, value: p.index })));
+  const benchmarkSeries = chart.addSeries(LineSeries, { ...seriesOptions, color: "#9ca3af" });
+  const portfolioSeries = chart.addSeries(LineSeries, { ...seriesOptions, color: "#1f6feb" });
+  const first = performance[0];
+  const latest = performance.at(-1);
+  benchmarkSeries.setData(performance.map((p) => ({ time: p.date, value: changePercent(p.benchmarkIndex, first.benchmarkIndex) })));
+  portfolioSeries.setData(performance.map((p) => ({ time: p.date, value: changePercent(p.index, first.index) })));
+  portfolioSeries.createPriceLine({ price: 0, color: "#d6d3ca", lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
+  followCrosshair(
+    chart,
+    [portfolioSeries, benchmarkSeries],
+    formatSigned,
+    {
+      date: latest.date,
+      values: [
+        formatSigned(changePercent(latest.index, first.index)),
+        formatSigned(changePercent(latest.benchmarkIndex, first.benchmarkIndex)),
+      ],
+    },
+    setLegend,
+  );
 
   // 调仓日不一定是交易日（比如周末标记），标记点吸附到之后最近的记录日
   const markers = rebalances
@@ -150,7 +209,10 @@ function renderAllocation(container, dateNote, buckets, weights) {
       target.style.left = `${(bucket.targetPercent / scaleMax) * 100}%`;
       track.append(band, fill, target);
 
-      row.append(name, track, el("div", `allocation-weight${outOfBand ? " out-of-band" : ""}`, `${weight.toFixed(1)}%`));
+      const weightNode = el("div", `allocation-weight${outOfBand ? " out-of-band" : ""}`, `${weight.toFixed(1)}%`);
+      // 偏离目标多少个百分点：快到区间边界时一眼能看出来
+      weightNode.append(el("small", "", `${outOfBand ? "超出区间 " : "偏离 "}${formatPoints(weight - bucket.targetPercent, 1)}`));
+      row.append(name, track, weightNode);
       return row;
     }),
   );
@@ -158,20 +220,31 @@ function renderAllocation(container, dateNote, buckets, weights) {
 
 function renderWeightsChart(container, legend, buckets, weights) {
   if (weights.length === 0) return renderEmpty(container, "首个收盘日之后开始记录");
-  renderLegend(
+  const setLegend = renderLegend(
     legend,
     buckets.map((bucket, index) => ({ color: BUCKET_COLORS[index % BUCKET_COLORS.length], label: bucket.label })),
   );
+  const formatWeight = (value) => `${value.toFixed(1)}%`;
   const chart = createChart(container, chartOptions(container));
-  buckets.forEach((bucket, index) => {
+  const seriesList = buckets.map((bucket, index) => {
     const series = chart.addSeries(LineSeries, {
       color: BUCKET_COLORS[index % BUCKET_COLORS.length],
       lineWidth: 2,
       priceLineVisible: false,
-      priceFormat: { type: "custom", formatter: (value) => `${value.toFixed(1)}%` },
+      lastValueVisible: false,
+      priceFormat: { type: "custom", minMove: 0.1, formatter: formatWeight },
     });
     series.setData(weights.map((point) => ({ time: point.date, value: point.weights[bucket.id] })));
+    return series;
   });
+  const latest = weights.at(-1);
+  followCrosshair(
+    chart,
+    seriesList,
+    formatWeight,
+    { date: latest.date, values: buckets.map((bucket) => formatWeight(latest.weights[bucket.id])) },
+    setLegend,
+  );
   chart.timeScale().fitContent();
   fitOnResize(chart, container);
 }
@@ -200,6 +273,9 @@ async function main() {
   const [portfolio, performance, weights, rebalances] = await Promise.all(
     ["portfolio", "performance", "weights", "rebalances"].map(loadJson),
   );
+  if (performance.length > 0) {
+    document.getElementById("as-of").textContent = `数据截至 ${performance.at(-1).date} 收盘（美股交易日）`;
+  }
   renderStats(document.getElementById("stats"), performance);
   renderPerformanceChart(
     document.getElementById("performance-chart"),

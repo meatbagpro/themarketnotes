@@ -44,6 +44,13 @@ body {
   color: var(--muted);
 }
 
+.as-of {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
 .stats {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
@@ -67,6 +74,13 @@ body {
   font-size: 24px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+.stat-unit {
+  margin-left: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
 }
 
 .stat-sub {
@@ -127,6 +141,17 @@ body {
   margin-bottom: 8px;
 }
 
+.legend-date {
+  font-variant-numeric: tabular-nums;
+}
+
+.legend-value {
+  margin-left: 6px;
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 .legend-swatch {
   display: inline-block;
   width: 10px;
@@ -144,7 +169,7 @@ body {
 
 .allocation-row {
   display: grid;
-  grid-template-columns: 180px 1fr 64px;
+  grid-template-columns: 180px 1fr 96px;
   align-items: center;
   gap: 12px;
   padding: 8px 0;
@@ -198,7 +223,15 @@ body {
   font-weight: 600;
 }
 
-.allocation-weight.out-of-band {
+.allocation-weight small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.allocation-weight.out-of-band,
+.allocation-weight.out-of-band small {
   color: var(--down);
 }
 
@@ -258,8 +291,22 @@ body {
 }
 
 @media (max-width: 560px) {
+  /* 手机上统计卡片排两列，不然五张卡片要滑过大半屏才看到图表 */
+  .stats {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+  }
+  .stat {
+    padding: 10px 12px;
+  }
+  .stat-value {
+    font-size: 20px;
+  }
+  .stat:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
   .allocation-row {
-    grid-template-columns: 1fr 56px;
+    grid-template-columns: 1fr 96px;
   }
   .allocation-track {
     grid-column: 1 / -1;
