@@ -39,7 +39,7 @@ export function parseHoldingsSecret(raw, bucketIds) {
     }
     return { symbol: holding.symbol.trim(), bucket: holding.bucket, shares: holding.shares };
   });
-  // 临时持仓（如待转换的同类 ETF）清仓后股数填 0，与 n8n「更新再平衡持仓」表单一致；
+  // 临时持仓（如待转换的同类 ETF）清仓后股数填 0；
   // 之前要求必须 > 0，填 0 会让当天更新失败。股数为 0 的直接忽略，也不再去取它的行情
   const heldHoldings = holdings.filter((holding) => holding.shares > 0);
   if (heldHoldings.length === 0) throw new Error("PORTFOLIO_HOLDINGS 里没有任何股数大于 0 的持仓");

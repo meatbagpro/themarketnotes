@@ -4,7 +4,7 @@
 
 ## 工作方式
 
-- `.github/workflows/update-portfolio-data.yml` 在每个美股交易日收盘后运行：读取 Secret 里的持仓，取收盘价，更新 `site/data/`，以 `github-actions[bot]` 提交并发布 GitHub Pages。
+- `.github/workflows/update-portfolio-data.yml` 在每个美股交易日收盘后由外部定时任务通过 `workflow_dispatch` 触发（不用 GitHub 自带的 schedule，它常晚几个小时）：读取 Secret 里的持仓，取收盘价，更新 `site/data/`，以 `github-actions[bot]` 提交并发布 GitHub Pages。
 - 收益按日链式计算（当前持仓今天收盘市值 / 上一记录日收盘市值），入金、出金和调仓不算收益。
 - 公开数据只允许白名单字段（`scripts/lib/public-data-guard.mjs`），写盘前和每次发布前都会校验。
 

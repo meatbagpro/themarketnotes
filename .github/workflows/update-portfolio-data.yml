@@ -1,13 +1,9 @@
 name: 更新组合数据
 
+# 不用 GitHub 自带的 schedule：实测常晚 5–25 小时甚至被丢弃。
+# 由外部定时任务在美股收盘后调用 workflow_dispatch 触发；也可以在 Actions 页面手动运行。
+# 脚本幂等，只用已收盘的 K 线，数据已是最新时不会提交，重复触发没有副作用。
 on:
-  schedule:
-    # 美股收盘后（冬令时 UTC 21:00 / 夏令时 20:00）；GitHub 定时任务常晚几十分钟，脚本只用已收盘的 K 线
-    - cron: "30 22 * * 1-5"
-    # GitHub 定时任务会被丢弃（2026-11-27 首次 22:30 就没触发），再加两次兜底；
-    # 脚本幂等，数据已是最新时不会提交
-    - cron: "17 1 * * 2-6"
-    - cron: "43 4 * * 2-6"
   workflow_dispatch:
     inputs:
       rebalance_reason:
@@ -36,11 +32,10 @@ jobs:
       changed: ${{ steps.commit.outputs.changed }}
     steps:
       - name: 触发来源
-        # 定时任务常被 GitHub 推迟数小时，打印是哪条 cron 触发的，便于核对延迟（只含 cron 表达式，无隐私信息）
+        # 打印触发方式和开始时间，便于核对收盘后多久跑到（不含隐私信息）
         env:
           TRIGGER_EVENT: ${{ github.event_name }}
-          TRIGGER_SCHEDULE: ${{ github.event.schedule }}
-        run: echo "触发：$TRIGGER_EVENT ${TRIGGER_SCHEDULE:-}，开始时间 $(date -u +%FT%TZ)"
+        run: echo "触发：$TRIGGER_EVENT，开始时间 $(date -u +%FT%TZ)"
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
       - run: bun test
@@ -71,7 +66,7 @@ jobs:
           fi
 
   # 用 GITHUB_TOKEN 推送的提交不会触发 push 事件，所以这里显式调用发布流程；
-  # 每天三次定时里只有一次会产生新数据，没变化就不重复部署
+  # 每天可能被触发多次，只有一次会产生新数据，没变化就不重复部署
   deploy:
     needs: update
     if: needs.update.outputs.changed == 'true'

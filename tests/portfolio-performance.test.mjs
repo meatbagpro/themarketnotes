@@ -65,7 +65,7 @@ describe("parseHoldingsSecret", () => {
     expect(() => parseHoldingsSecret(raw, ["equity"])).toThrow("#1");
   });
 
-  test("清仓后股数填 0 的临时持仓被忽略（与 n8n 表单「没有持仓填 0」一致）", () => {
+  test("清仓后股数填 0 的临时持仓被忽略", () => {
     const raw = JSON.stringify([
       { symbol: "FAKEEQ", bucket: "equity", shares: 10 },
       { symbol: "FAKETEMP", bucket: "equity", shares: 0 },
