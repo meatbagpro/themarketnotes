@@ -1,0 +1,33 @@
+{
+  "inceptionDate": "2026-11-27",
+  "benchmark": {
+    "id": "equity_index",
+    "label": "股票指数（含分红）"
+  },
+  "buckets": [
+    {
+      "id": "equity",
+      "label": "股票",
+      "targetPercent": 30,
+      "bandPercent": 5
+    },
+    {
+      "id": "gold",
+      "label": "黄金",
+      "targetPercent": 20,
+      "bandPercent": 5
+    },
+    {
+      "id": "inflation_linked",
+      "label": "通胀挂钩债券",
+      "targetPercent": 15,
+      "bandPercent": 3.75
+    },
+    {
+      "id": "cash",
+      "label": "现金类",
+      "targetPercent": 35,
+      "bandPercent": 5
+    }
+  ]
+}

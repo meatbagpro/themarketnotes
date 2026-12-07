@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>The Market Notes · 永久组合策略</title>
+    <meta name="description" content="一个以永久组合为原型的长期资产配置策略：四类资产应对不同经济环境，按规则再平衡，不择时。" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <link rel="stylesheet" href="assets/style.css" />
+  </head>
+  <body>
+    <header class="page-header">
+      <div class="container">
+        <h1>The Market Notes</h1>
+        <p class="tagline">以永久组合为原型的长期资产配置策略：四类资产分别应对不同的经济环境，按规则再平衡，不预测、不择时。</p>
+        <p class="as-of" id="as-of"></p>
+      </div>
+    </header>
+
+    <main class="container">
+      <section class="stats" id="stats" aria-label="收益概览"></section>
+
+      <section class="panel">
+        <div class="panel-heading">
+          <h2>收益走势</h2>
+          <p class="panel-note">自起始日的累计总回报（含分红）；圆点为再平衡日</p>
+        </div>
+        <div class="legend" id="performance-legend"></div>
+        <div class="chart" id="performance-chart"></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-heading">
+          <h2>策略</h2>
+          <p class="panel-note">原型：Harry Browne 永久组合（Permanent Portfolio）</p>
+        </div>
+        <p class="strategy-lead">
+          经济无非处在繁荣、通胀、通缩或衰退之中，没人能稳定地预测下一步是哪一种。永久组合不去猜，而是让每类资产各自负责一种环境：
+          总有一部分在变好，整体波动更小，长期靠纪律而不是判断取胜。
+        </p>
+        <div class="strategy-grid">
+          <article class="strategy-card">
+            <h3>股票 · 30%</h3>
+            <p>经济繁荣时的主要增长来源，长期回报最高，也是波动最大的部分。</p>
+          </article>
+          <article class="strategy-card">
+            <h3>黄金 · 20%</h3>
+            <p>应对通胀和货币信用风险，与股票、债券的相关性都很低。</p>
+          </article>
+          <article class="strategy-card">
+            <h3>通胀挂钩债券 · 15%</h3>
+            <p>本金随通胀调整，在通胀上行时保值；选短期限，利率风险小。</p>
+          </article>
+          <article class="strategy-card">
+            <h3>现金类 · 35%</h3>
+            <p>极短期限的高信用资产，衰退和市场恐慌时提供稳定和流动性，也是再平衡时的“弹药”。</p>
+          </article>
+        </div>
+        <ul class="strategy-rules">
+          <li><strong>与原版的不同</strong>：原版是股票、长期国债、黄金、现金各 25%。这里不持有长期国债，改为短期通胀挂钩债券，用更低的利率风险换取对通胀的直接保护，并适当提高股票和现金比例。</li>
+          <li><strong>再平衡规则</strong>：任一类别偏离目标超过 min(5 个百分点, 目标 × 25%) 时才调回目标，平时不动，避免频繁交易。</li>
+          <li><strong>不择时</strong>：不根据行情预测加减仓；涨多的卖出一部分、跌多的买入一部分，由规则自动完成“低买高卖”。</li>
+        </ul>
+      </section>
+
+      <section class="panel">
+        <div class="panel-heading">
+          <h2>当前配置</h2>
+          <p class="panel-note" id="allocation-date"></p>
+        </div>
+        <div id="allocation"></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-heading">
+          <h2>类别权重变化</h2>
+        </div>
+        <div class="legend" id="weights-legend"></div>
+        <div class="chart chart-small" id="weights-chart"></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-heading">
+          <h2>再平衡记录</h2>
+          <p class="panel-note">规则：偏离目标超过 min(5 个百分点, 目标 × 25%) 时调回目标</p>
+        </div>
+        <div id="rebalances"></div>
+      </section>
+    </main>
+
+    <footer class="page-footer">
+      <div class="container">
+        <p>仅为策略交流，不构成任何投资建议。过往表现不代表未来收益。</p>
+        <p>
+          图表由 <a href="https://www.tradingview.com/" rel="noopener">TradingView</a> Lightweight Charts™ 绘制。
+        </p>
+      </div>
+    </footer>
+
+    <script src="assets/vendor/lightweight-charts.standalone.production.js"></script>
+    <script type="module" src="assets/app.js"></script>
+  </body>
+</html>

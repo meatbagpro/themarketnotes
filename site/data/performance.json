@@ -1,0 +1,32 @@
+[
+  {
+    "date": "2026-11-27",
+    "index": 100,
+    "benchmarkIndex": 100
+  },
+  {
+    "date": "2026-11-30",
+    "index": 100.2812,
+    "benchmarkIndex": 100.6316
+  },
+  {
+    "date": "2026-12-01",
+    "index": 100.5006,
+    "benchmarkIndex": 101.4733
+  },
+  {
+    "date": "2026-12-02",
+    "index": 100.6993,
+    "benchmarkIndex": 101.4472
+  },
+  {
+    "date": "2026-12-03",
+    "index": 101.2749,
+    "benchmarkIndex": 101.4911
+  },
+  {
+    "date": "2026-12-04",
+    "index": 100.8275,
+    "benchmarkIndex": 99.967
+  }
+]

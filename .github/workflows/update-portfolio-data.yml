@@ -1,0 +1,75 @@
+name: 更新组合数据
+
+# 不用 GitHub 自带的 schedule：实测常晚 5–25 小时甚至被丢弃。
+# 由外部定时任务在收盘后调用 workflow_dispatch 触发；也可以在 Actions 页面手动运行。
+# 脚本幂等，只用已收盘的 K 线，数据已是最新时不会提交，重复触发没有副作用。
+on:
+  workflow_dispatch:
+    inputs:
+      rebalance_reason:
+        description: 调仓原因（先更新 PORTFOLIO_HOLDINGS 再运行；没有调仓选 none）
+        type: choice
+        default: none
+        options: [none, band_breach, new_cash, target_change, manual]
+      rebalance_note:
+        description: 公开显示的调仓说明（不要写金额、股数、代码）
+        type: string
+        default: ""
+
+concurrency:
+  group: portfolio-data
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.commit.outputs.changed }}
+    steps:
+      - name: 触发来源
+        # 打印触发方式和开始时间，便于核对收盘后多久跑到（不含隐私信息）
+        env:
+          TRIGGER_EVENT: ${{ github.event_name }}
+        run: echo "触发：$TRIGGER_EVENT，开始时间 $(date -u +%FT%TZ)"
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+      - run: bun test
+      - name: 计算公开数据
+        # 日志公开可见：脚本只打印日期，不打印任何持仓信息
+        env:
+          PORTFOLIO_HOLDINGS: ${{ secrets.PORTFOLIO_HOLDINGS }}
+          BENCHMARK_SYMBOL: ${{ secrets.BENCHMARK_SYMBOL }}
+          REBALANCE_REASON: ${{ inputs.rebalance_reason || 'none' }}
+          REBALANCE_NOTE: ${{ inputs.rebalance_note }}
+        run: bun scripts/update-public-data.mjs
+      - name: 隐私检查
+        env:
+          FORBIDDEN_TERMS: ${{ secrets.FORBIDDEN_TERMS }}
+        run: bun scripts/check-public-data.mjs
+      - name: 提交数据
+        id: commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site/data
+          if git diff --cached --quiet; then
+            echo "数据没有变化"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            git commit -m "data: 更新组合数据"
+            git push
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  # 用 GITHUB_TOKEN 推送的提交不会触发 push 事件，所以这里显式调用发布流程；
+  # 每天可能被触发多次，只有一次会产生新数据，没变化就不重复部署
+  deploy:
+    needs: update
+    if: needs.update.outputs.changed == 'true'
+    uses: ./.github/workflows/publish-site.yml
+    secrets: inherit
