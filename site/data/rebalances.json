@@ -1,1 +1,29 @@
-[]
+[
+  {
+    "date": "2026-12-08",
+    "reason": "manual",
+    "note": "",
+    "changes": [
+      {
+        "bucket": "equity",
+        "beforePercent": 32.6,
+        "afterPercent": 30.4
+      },
+      {
+        "bucket": "gold",
+        "beforePercent": 20.6,
+        "afterPercent": 19.9
+      },
+      {
+        "bucket": "inflation_linked",
+        "beforePercent": 14.9,
+        "afterPercent": 14.9
+      },
+      {
+        "bucket": "cash",
+        "beforePercent": 32,
+        "afterPercent": 34.8
+      }
+    ]
+  }
+]
