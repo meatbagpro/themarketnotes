@@ -11,37 +11,37 @@
   },
   {
     "date": "2026-12-01",
-    "index": 100.5006,
+    "index": 100.532,
     "benchmarkIndex": 101.4733
   },
   {
     "date": "2026-12-02",
-    "index": 100.6993,
+    "index": 100.7308,
     "benchmarkIndex": 101.4472
   },
   {
     "date": "2026-12-03",
-    "index": 101.2749,
+    "index": 101.3065,
     "benchmarkIndex": 101.4911
   },
   {
     "date": "2026-12-04",
-    "index": 100.8275,
+    "index": 100.859,
     "benchmarkIndex": 99.967
   },
   {
     "date": "2026-12-07",
-    "index": 100.3706,
+    "index": 100.402,
     "benchmarkIndex": 99.0141
   },
   {
     "date": "2026-12-08",
-    "index": 100.4691,
+    "index": 100.5005,
     "benchmarkIndex": 99.4562
   },
   {
     "date": "2026-12-09",
-    "index": 100.7434,
+    "index": 100.7749,
     "benchmarkIndex": 99.5097
   }
 ]

@@ -7,9 +7,11 @@
 export const REBALANCE_REASONS = ["band_breach", "new_cash", "target_change", "manual"];
 
 const INDEX_DECIMALS = 4;
-// Yahoo 常在除息后一两天才登记分红（复权价也随之调整），所以每次运行都重算最近几个点的收益指数，
-// 否则除息当天的价格下跳会被永久记成亏损
-const RECOMPUTE_RECENT_SESSIONS = 5;
+// Yahoo 在除息后才登记分红（复权价也随之调整），所以每次运行都重算最近一段的收益指数，
+// 否则除息当天的价格下跳会被永久记成亏损。
+// 登记可能晚一周以上（实测除息 7 个交易日后仍未登记），5 个交易日的窗口会漏掉，
+// 所以窗口取 25 个交易日（约一个月），fetchDailyChart 默认取 3 个月行情，足够覆盖
+const RECOMPUTE_RECENT_SESSIONS = 25;
 const WEIGHT_DECIMALS = 1;
 // 收盘后再等 20 分钟才把当天 K 线当作收盘价（留出收盘集合竞价和数据延迟）
 const SESSION_SETTLE_SECONDS = 20 * 60;

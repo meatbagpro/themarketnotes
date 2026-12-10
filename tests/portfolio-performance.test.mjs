@@ -206,7 +206,7 @@ describe("updatePublicData", () => {
     expect(result.weights[1].weights).toEqual({ equity: 52.5, bonds: 47.5 });
   });
 
-  describe("最近几个交易日的指数每次重算（Yahoo 常延迟一两天才登记分红）", () => {
+  describe("最近 25 个交易日的指数每次重算（Yahoo 登记分红可能晚一周以上）", () => {
     const billHoldings = [{ symbol: "FAKEBILL", bucket: "bonds", shares: 10 }];
     // 除息日 12-01：收盘 100 → 99.7；Yahoo 补登分红后，之前的复权价被调低
     const postedMarket = {
@@ -288,15 +288,19 @@ describe("updatePublicData", () => {
       expect(result.performance[3]).toEqual({ date: "2026-12-02", index: 99.71, benchmarkIndex: 100 });
     });
 
-    test("只重算最近 5 个交易日，更早的点保持不变，起始日永远是 100", () => {
-      const dates = ["2026-11-20", "2026-11-23", "2026-11-24", "2026-11-25", "2026-11-27", "2026-11-30", "2026-12-01", "2026-12-02"];
+    test("只重算最近 25 个交易日，更早的点保持不变，起始日永远是 100", () => {
+      // 30 个连续交易日（只取工作日）
+      const dates = [];
+      for (let day = new Date("2026-10-01T00:00:00Z"); dates.length < 30; day.setUTCDate(day.getUTCDate() + 1)) {
+        if (day.getUTCDay() !== 0 && day.getUTCDay() !== 6) dates.push(day.toISOString().slice(0, 10));
+      }
       const flatMarket = {
         holdingCharts: [{ currency: "USD", bars: bars(dates.map((d) => [d, 100])) }],
         usdRateCharts: {},
         benchmarkChart: { currency: "USD", bars: bars(dates.map((d) => [d, 500])) },
       };
-      // 存量数据故意和行情不一致：最后 5 个点从窗口前一点（101）按持平行情重算，窗口外的点保持原值
-      const stored = dates.map((date, i) => ({ date, index: i === 0 ? 100 : 100 + i * 0.5, benchmarkIndex: 100 }));
+      // 存量数据故意和行情不一致：最后 25 个点从窗口前一点（102）按持平行情重算，窗口外的点保持原值
+      const stored = dates.map((date, i) => ({ date, index: 100 + i * 0.5, benchmarkIndex: 100 }));
       const result = updatePublicData({
         performance: stored,
         weights: stored.map((p) => ({ date: p.date, weights: { equity: 0, bonds: 100 } })),
@@ -304,10 +308,11 @@ describe("updatePublicData", () => {
         buckets: BUCKETS,
         holdings: billHoldings,
         market: flatMarket,
-        completedThrough: "2026-12-02",
-        today: "2026-12-02",
+        completedThrough: dates.at(-1),
+        today: dates.at(-1),
       });
-      expect(result.performance.map((p) => p.index)).toEqual([100, 100.5, 101, 101, 101, 101, 101, 101]);
+      expect(result.performance.map((p) => p.index)).toEqual([100, 100.5, 101, 101.5, 102, ...Array(25).fill(102)]);
+      expect(result.addedDates).toEqual([]);
     });
   });
 

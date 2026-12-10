@@ -173,12 +173,11 @@ function renderPerformanceChart(container, legend, performance, rebalances, benc
   );
 
   // 调仓日不一定是交易日（比如周末标记），标记点吸附到之后最近的记录日
-  // 圆点画在曲线上（inBar）且不带文字：aboveBar 的默认大圆点会悬在曲线上方，文字在图右缘会挤；
-  // 调仓原因已在下方「调仓记录」里列出，图注说明了圆点含义
+  // 圆点画在曲线上（inBar）并缩小：aboveBar 的默认大圆点会悬在曲线上方
   const markers = rebalances
     .map((event) => {
       const point = performance.find((p) => p.date >= event.date) ?? performance.at(-1);
-      return { time: point.date, position: "inBar", color: "#c2410c", shape: "circle", size: 0.6 };
+      return { time: point.date, position: "inBar", color: "#c2410c", shape: "circle", size: 0.6, text: REASON_LABELS[event.reason] };
     })
     .sort((a, b) => a.time.localeCompare(b.time));
   createSeriesMarkers(portfolioSeries, markers);
