@@ -106,5 +106,14 @@
       "inflation_linked": 15.1,
       "cash": 35.2
     }
+  },
+  {
+    "date": "2026-12-15",
+    "weights": {
+      "equity": 29.7,
+      "gold": 19.8,
+      "inflation_linked": 15.1,
+      "cash": 35.4
+    }
   }
 ]
