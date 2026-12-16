@@ -21,13 +21,14 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
-  pages: write
-  id-token: write
+  contents: read
 
 jobs:
   update:
     runs-on: ubuntu-latest
+    # 只有提交数据需要写仓库；发布站点的权限只给 deploy job
+    permissions:
+      contents: write
     outputs:
       changed: ${{ steps.commit.outputs.changed }}
     steps:
@@ -36,8 +37,11 @@ jobs:
         env:
           TRIGGER_EVENT: ${{ github.event_name }}
         run: echo "触发：$TRIGGER_EVENT，开始时间 $(date -u +%FT%TZ)"
-      - uses: actions/checkout@v7
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          # 固定 bun 版本：这个 job 会拿到 Secret，不跟随上游最新发布。
+          bun-version: "1.4.5"
       - run: bun test
       - name: 计算公开数据
         # 日志公开可见：脚本只打印日期，不打印任何持仓信息
@@ -72,4 +76,10 @@ jobs:
     needs: update
     if: needs.update.outputs.changed == 'true'
     uses: ./.github/workflows/publish-site.yml
-    secrets: inherit
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    # 只传发布流程用到的 Secret：持仓数据不需要也不应该进入发布站点的 job
+    secrets:
+      FORBIDDEN_TERMS: ${{ secrets.FORBIDDEN_TERMS }}
