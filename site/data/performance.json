@@ -76,7 +76,12 @@
   },
   {
     "date": "2026-12-18",
-    "index": 100.4758,
-    "benchmarkIndex": 99.8722
+    "index": 100.1885,
+    "benchmarkIndex": 100.1979
+  },
+  {
+    "date": "2026-12-21",
+    "index": 100.55,
+    "benchmarkIndex": 100.7613
   }
 ]
