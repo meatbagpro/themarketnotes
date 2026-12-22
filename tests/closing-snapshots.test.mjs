@@ -56,7 +56,7 @@ describe("历史收盘快照", () => {
   });
 
   for (const replacement of [
-    { symbol: "FAKEBD" }, { currency: "GBP" }, { marketTime: "invalid" }, { marketTime: next.marketTime },
+    { symbol: "FAKEBD" }, { currency: "EUR" }, { marketTime: "invalid" }, { marketTime: next.marketTime },
     { closePrice: 0 }, { closePrice: -1 }, { closePrice: Infinity }, { closePrice: "120" },
   ]) {
     test("拒绝错配或无效的快照 " + JSON.stringify(replacement), () => {
