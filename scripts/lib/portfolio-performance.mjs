@@ -14,7 +14,7 @@ const INDEX_DECIMALS = 4;
 const RECOMPUTE_RECENT_SESSIONS = 25;
 const WEIGHT_DECIMALS = 1;
 // 收盘后再等 20 分钟才把当天 K 线当作收盘价（留出收盘集合竞价和数据延迟）
-const SESSION_SETTLE_SECONDS = 20 * 60;
+export const SESSION_SETTLE_SECONDS = 20 * 60;
 
 const round = (value, decimals) => Number(value.toFixed(decimals));
 
@@ -59,10 +59,15 @@ export function sessionDate(now, timeZone) {
 export function lastCompletedSessionDate(benchmarkChart, now) {
   const today = sessionDate(now, benchmarkChart.timeZone);
   const todayClosed =
-    benchmarkChart.sessionEnd > 0 && now.getTime() / 1000 >= benchmarkChart.sessionEnd + SESSION_SETTLE_SECONDS;
+    benchmarkChart.sessionEnd > 0 &&
+    sessionDate(new Date(benchmarkChart.sessionEnd * 1000), benchmarkChart.timeZone) === today &&
+    now.getTime() / 1000 >= benchmarkChart.sessionEnd + SESSION_SETTLE_SECONDS;
+  const isCompleted = (date) => date < today || (date === today && todayClosed);
   const completed = benchmarkChart.bars
     .map((bar) => bar.date)
-    .filter((date) => date < today || (date === today && todayClosed));
+    .filter(isCompleted);
+  const missing = benchmarkChart.missingDates?.find((date) => isCompleted(date) && date > (completed.at(-1) ?? ""));
+  if (missing) throw new Error(`基准在 ${missing} 缺少收盘行情`);
   return completed.at(-1) ?? null;
 }
 
@@ -72,6 +77,9 @@ function barOnOrBefore(chart, date) {
   for (const bar of chart?.bars ?? []) {
     if (bar.date <= date && (found === null || bar.date > found.date)) found = bar;
   }
+  // 有交易日记录却缺价时不能按休市沿用前收。更早且已被有效报价覆盖的缺口不影响本次估值。
+  if (found && found.date === chart.unsettledDate) return null;
+  if (chart?.missingDates?.some((gap) => gap <= date && (!found || gap > found.date))) return null;
   return found;
 }
 
@@ -130,7 +138,7 @@ function weightsFrom(values, buckets) {
 
 function benchmarkAdjCloseOn(date, market) {
   const bar = barOnOrBefore(market.benchmarkChart, date);
-  if (!bar || !(bar.adjClose > 0)) throw new Error(`基准在 ${date} 之前没有有效复权价`);
+  if (bar?.date !== date || !(bar.adjClose > 0)) throw new Error(`基准在 ${date} 没有有效复权价`);
   return bar.adjClose;
 }
 
@@ -162,6 +170,10 @@ export function updatePublicData({
   if (!completedThrough) throw new Error("基准还没有任何已收盘的交易日");
 
   const sessionDates = market.benchmarkChart.bars.map((bar) => bar.date).filter((date) => date <= completedThrough);
+  const missingSession = market.benchmarkChart.missingDates?.find(
+    (date) => date > (performance.at(-1)?.date ?? completedThrough) && date <= completedThrough,
+  );
+  if (missingSession) throw new Error(`基准在 ${missingSession} 缺少收盘行情`);
 
   if (nextPerformance.length === 0) {
     nextPerformance.push({ date: completedThrough, index: 100, benchmarkIndex: 100 });

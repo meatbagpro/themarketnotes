@@ -15,6 +15,10 @@ on:
         description: 公开显示的调仓说明（不要写金额、股数、代码）
         type: string
         default: ""
+      closing_snapshots:
+        description: 自动任务的加密收盘快照（手动运行请留空）
+        type: string
+        default: ""
 
 concurrency:
   group: portfolio-data
@@ -48,6 +52,8 @@ jobs:
         env:
           PORTFOLIO_HOLDINGS: ${{ secrets.PORTFOLIO_HOLDINGS }}
           BENCHMARK_SYMBOL: ${{ secrets.BENCHMARK_SYMBOL }}
+          CLOSING_SNAPSHOTS: ${{ inputs.closing_snapshots }}
+          CLOSING_SNAPSHOT_PRIVATE_KEY: ${{ secrets.CLOSING_SNAPSHOT_PRIVATE_KEY }}
           REBALANCE_REASON: ${{ inputs.rebalance_reason || 'none' }}
           REBALANCE_NOTE: ${{ inputs.rebalance_note }}
         run: bun scripts/update-public-data.mjs

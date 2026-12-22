@@ -17,6 +17,7 @@ import {
 } from "./lib/portfolio-performance.mjs";
 import { validatePublicData } from "./lib/public-data-guard.mjs";
 import { fetchDailyChart } from "./lib/yahoo-daily-chart.mjs";
+import { readClosingSnapshots, restoreClosingSnapshots } from "./lib/closing-snapshots.mjs";
 
 const DATA_FILES = ["portfolio", "performance", "weights", "rebalances"];
 
@@ -35,12 +36,13 @@ async function writeData(dataDir, data) {
   }
 }
 
-async function loadMarket(holdings, benchmarkSymbol, fetchChart, { pause }) {
+async function loadMarket(holdings, benchmarkSymbol, fetchChart, { pause, snapshots, now }) {
   const holdingCharts = [];
   for (const [index, holding] of holdings.entries()) {
     if (index > 0) await pause();
     try {
-      holdingCharts.push(await fetchChart(holding.symbol));
+      const chart = await fetchChart(holding.symbol);
+      holdingCharts.push(restoreClosingSnapshots(chart, holding.symbol, snapshots, now));
     } catch {
       throw new Error(`持仓 #${index + 1} 取行情失败`);
     }
@@ -72,7 +74,7 @@ export async function runUpdate({
   env = process.env,
   dataDir = join(import.meta.dir, "..", "site", "data"),
   now = new Date(),
-  fetchChart = (symbol) => fetchDailyChart(symbol),
+  fetchChart = (symbol) => fetchDailyChart(symbol, { now }),
   pause = pauseBetweenRequests,
   log = console.log,
 } = {}) {
@@ -85,7 +87,8 @@ export async function runUpdate({
       env.PORTFOLIO_HOLDINGS,
       data.portfolio.buckets.map((bucket) => bucket.id),
     );
-    const market = await loadMarket(holdings, env.BENCHMARK_SYMBOL.trim(), fetchChart, { pause });
+    const snapshots = readClosingSnapshots(env.CLOSING_SNAPSHOTS, env.CLOSING_SNAPSHOT_PRIVATE_KEY);
+    const market = await loadMarket(holdings, env.BENCHMARK_SYMBOL.trim(), fetchChart, { pause, snapshots, now });
     const completedThrough = lastCompletedSessionDate(market.benchmarkChart, now);
     const reason = env.REBALANCE_REASON && env.REBALANCE_REASON !== "none" ? env.REBALANCE_REASON : null;
 

@@ -49,6 +49,41 @@ const assertLogsArePrivate = () => {
 };
 
 describe("runUpdate", () => {
+  test("无法解密的快照在联网前停止，不回显输入或改写数据", async () => {
+    let requests = 0;
+    const exitCode = await runUpdate({
+      env: {
+        PORTFOLIO_HOLDINGS: JSON.stringify(HOLDINGS), BENCHMARK_SYMBOL: "FAKEINDEX",
+        CLOSING_SNAPSHOTS: "FAKEENVELOPE", CLOSING_SNAPSHOT_PRIVATE_KEY: "FAKEKEY",
+      },
+      dataDir, log, fetchChart: async (symbol) => { requests += 1; return CHARTS[symbol]; },
+    });
+    expect(exitCode).toBe(1);
+    expect(requests).toBe(0);
+    expect(output).toEqual(["更新失败：收盘快照校验失败"]);
+    expect(await readFile(join(dataDir, "performance.json"), "utf8")).toBe("[]");
+  });
+
+  for (const symbol of ["FAKEEQ", "EURUSD=X", "FAKEINDEX"]) {
+    test(`已收盘的 ${symbol} 日线缺失时保留全部公开文件`, async () => {
+      const readFiles = () => Promise.all(["portfolio", "performance", "weights", "rebalances"].map(
+        (name) => readFile(join(dataDir, name + ".json"), "utf8"),
+      ));
+      const before = await readFiles();
+      const exitCode = await runUpdate({
+        env: { BENCHMARK_SYMBOL: "FAKEINDEX", PORTFOLIO_HOLDINGS: JSON.stringify(HOLDINGS) },
+        dataDir, now: new Date("2026-11-27T22:30:00Z"), log, pause: async () => {},
+        fetchChart: async (requested) => requested === symbol
+          ? { ...CHARTS[symbol], bars: [{ date: "2026-11-26", close: 92, adjClose: 92 }], missingDates: ["2026-11-27"] }
+          : CHARTS[requested],
+      });
+      expect(exitCode).toBe(1);
+      expect(await readFiles()).toEqual(before);
+      expect(output.join(" ")).toContain("2026-11-27");
+      assertLogsArePrivate();
+    });
+  }
+
   test("成功时写入公开数据，日志不含持仓信息", async () => {
     const exitCode = await runUpdate({
       env: { BENCHMARK_SYMBOL: "FAKEINDEX", PORTFOLIO_HOLDINGS: JSON.stringify(HOLDINGS) },
