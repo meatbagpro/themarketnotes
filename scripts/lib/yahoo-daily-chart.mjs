@@ -46,6 +46,7 @@ function parseChart(body, symbol, now) {
   const complete = (bar) => isPrice(bar.close) && isPrice(bar.adjClose);
   return {
     currency: result.meta.currency,
+    exchangeName: result.meta.exchangeName,
     timeZone,
     // 当前（或最近）交易日的收盘时间（秒），用来判断当天 K 线是否已收盘
     sessionEnd,

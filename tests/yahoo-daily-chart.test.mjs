@@ -22,6 +22,15 @@ function chartBody({ closes, adjCloses = closes, regularMarketPrice, regularMark
 }
 
 describe("fetchDailyChart", () => {
+  test("保留交易所标识，并按交易所本地日期匹配日历", async () => {
+    const body = chartBody({ closes: [100], timestamps: [Date.UTC(2026, 10, 30, 1) / 1000] });
+    const meta = body.chart.result[0].meta;
+    meta.exchangeName = "ALPHA";
+    meta.exchangeTimezoneName = "Etc/GMT+5";
+    const chart = await fetchDailyChart("FAKEXX", { fetchImpl: fakeFetch(body) });
+    expect(chart.exchangeName).toBe("ALPHA");
+    expect(chart.bars[0].date).toBe("2026-11-29");
+  });
   test("当天日线收盘价为空时，用同一天的 regularMarketPrice 补上（Yahoo 部分交易所当日 K 线常见）", async () => {
     const chart = await fetchDailyChart("FAKEXX", {
       now: new Date("2026-12-01T01:00:00Z"),

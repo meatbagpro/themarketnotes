@@ -55,6 +55,12 @@ describe("历史收盘快照", () => {
     expect(result.missingDates).toEqual([]);
   });
 
+  test("旧快照不能把已确认的全天休市重新变成交易日", () => {
+    const result = restore([snapshot, next], { missingDates: [], closedDates: new Set([snapshot.sessionDate]) });
+    expect(result.bars.map(bar => bar.date)).toEqual(["2026-11-25", "2026-11-27", "2026-11-30"]);
+    expect(result.missingDates).toEqual([]);
+  });
+
   for (const replacement of [
     { symbol: "FAKEBD" }, { currency: "EUR" }, { marketTime: "invalid" }, { marketTime: next.marketTime },
     { closePrice: 0 }, { closePrice: -1 }, { closePrice: Infinity }, { closePrice: "120" },

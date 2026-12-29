@@ -14,6 +14,7 @@
 |---|---|
 | `PORTFOLIO_HOLDINGS` | `[{"symbol":"<Yahoo 代码>","bucket":"<portfolio.json 里的类别 id>","shares":<股数>}]`；同一类别可以有多只，清仓的填 0 即可 |
 | `BENCHMARK_SYMBOL` | 基准的 Yahoo 代码 |
+| `MARKET_CLOSURES` | 以 Yahoo 交易所标识为键、全天休市日期数组为值的 JSON 对象。日期按交易所当地日历写成 `YYYY-MM-DD`，半日市不列入。新增市场或交易所调整日历时同步更新私有采集任务。 |
 | `FORBIDDEN_TERMS` | 不允许出现在仓库里的词，逗号分隔（持仓代码、券商名等） |
 
 Actions 日志是公开的：脚本只打印日期，错误信息只用「持仓 #序号」，不要在工作流里加任何会打印持仓的调试输出。

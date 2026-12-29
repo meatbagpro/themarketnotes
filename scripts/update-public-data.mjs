@@ -17,6 +17,7 @@ import {
 } from "./lib/portfolio-performance.mjs";
 import { validatePublicData } from "./lib/public-data-guard.mjs";
 import { fetchDailyChart } from "./lib/yahoo-daily-chart.mjs";
+import { applyTradingCalendar, readMarketClosures } from "./lib/trading-calendar.mjs";
 import { readClosingSnapshots, restoreClosingSnapshots } from "./lib/closing-snapshots.mjs";
 
 const DATA_FILES = ["portfolio", "performance", "weights", "rebalances"];
@@ -36,16 +37,18 @@ async function writeData(dataDir, data) {
   }
 }
 
-async function loadMarket(holdings, benchmarkSymbol, fetchChart, { pause, snapshots, now }) {
+async function loadMarket(holdings, benchmarkSymbol, fetchChart, { pause, snapshots, now, calendars }) {
   const holdingCharts = [];
   for (const [index, holding] of holdings.entries()) {
     if (index > 0) await pause();
+    let chart;
     try {
-      const chart = await fetchChart(holding.symbol);
-      holdingCharts.push(restoreClosingSnapshots(chart, holding.symbol, snapshots, now));
+      chart = await fetchChart(holding.symbol);
     } catch {
       throw new Error(`持仓 #${index + 1} 取行情失败`);
     }
+    const sessions = applyTradingCalendar(chart, calendars);
+    holdingCharts.push(restoreClosingSnapshots(sessions, holding.symbol, snapshots, now));
   }
 
   const currencies = new Set(holdingCharts.map((chart) => chart.currency));
@@ -67,7 +70,7 @@ async function loadMarket(holdings, benchmarkSymbol, fetchChart, { pause, snapsh
   } catch {
     throw new Error("取基准行情失败");
   }
-  return { holdingCharts, usdRateCharts, benchmarkChart };
+  return { holdingCharts, usdRateCharts, benchmarkChart: applyTradingCalendar(benchmarkChart, calendars) };
 }
 
 export async function runUpdate({
@@ -88,7 +91,8 @@ export async function runUpdate({
       data.portfolio.buckets.map((bucket) => bucket.id),
     );
     const snapshots = readClosingSnapshots(env.CLOSING_SNAPSHOTS, env.CLOSING_SNAPSHOT_PRIVATE_KEY);
-    const market = await loadMarket(holdings, env.BENCHMARK_SYMBOL.trim(), fetchChart, { pause, snapshots, now });
+    const calendars = readMarketClosures(env.MARKET_CLOSURES, { required: env.GITHUB_ACTIONS === "true" });
+    const market = await loadMarket(holdings, env.BENCHMARK_SYMBOL.trim(), fetchChart, { pause, snapshots, now, calendars });
     const completedThrough = lastCompletedSessionDate(market.benchmarkChart, now);
     const reason = env.REBALANCE_REASON && env.REBALANCE_REASON !== "none" ? env.REBALANCE_REASON : null;
 

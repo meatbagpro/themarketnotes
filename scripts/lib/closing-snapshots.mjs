@@ -1,5 +1,6 @@
 import { createDecipheriv, privateDecrypt } from "node:crypto";
 import { sessionDate } from "./portfolio-performance.mjs";
+import { isClosedSession } from "./trading-calendar.mjs";
 
 // 公开的工作流输入只接收紧凑 JWE。私钥只在计算步骤中可用。
 export function readClosingSnapshots(envelope, privateKey) {
@@ -45,6 +46,7 @@ export function restoreClosingSnapshots(chart, symbol, snapshots, now) {
     if (row?.symbol !== symbol || row.currency !== chart.currency) continue;
     const date = row.sessionDate;
     if (typeof date !== "string" || date < earliest || date > today) continue;
+    if (isClosedSession(chart.closedDates, date)) continue;
     const timestamp = Date.parse(row.marketTime);
     const valid = Number.isFinite(timestamp) && timestamp <= now.getTime() &&
       new Date(timestamp).toISOString() === row.marketTime && sessionDate(new Date(timestamp), chart.timeZone) === date &&

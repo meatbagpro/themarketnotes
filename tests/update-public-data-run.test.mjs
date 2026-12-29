@@ -49,6 +49,100 @@ const assertLogsArePrivate = () => {
 };
 
 describe("runUpdate", () => {
+  const calendarEnv = {
+    PORTFOLIO_HOLDINGS: JSON.stringify(HOLDINGS.map(h => ({ ...h, shares: 1 }))),
+    BENCHMARK_SYMBOL: "FAKEINDEX",
+    MARKET_CLOSURES: JSON.stringify({ ALPHA: ["2026-11-30"], BETA: [] }),
+  };
+  const marketCharts = {
+    FAKEEQ: { currency: "USD", exchangeName: "ALPHA", bars: [
+      { date: "2026-11-27", close: 100, adjClose: 100 },
+      { date: "2026-11-30", close: 300, adjClose: 300 },
+    ] },
+    FAKEBD: { currency: "USD", exchangeName: "BETA", bars: [
+      { date: "2026-11-27", close: 100, adjClose: 100 },
+      { date: "2026-11-30", close: 120, adjClose: 120 },
+    ] },
+    FAKEINDEX: { ...CHARTS.FAKEINDEX, exchangeName: "BETA", bars: [
+      ...CHARTS.FAKEINDEX.bars, { date: "2026-11-30", close: 510, adjClose: 510 },
+    ] },
+  };
+  const calculate = (charts, at, env = calendarEnv) => runUpdate({
+    env, now: new Date(at), dataDir, log, pause: async () => {},
+    fetchChart: async symbol => structuredClone(charts[symbol]),
+  });
+  const points = async name => JSON.parse(await readFile(join(dataDir, name + ".json"), "utf8"));
+
+  test("全天休市不采用完整伪日线，另一个市场照常计价，跨午夜重跑不改变结果", async () => {
+    expect(await calculate(marketCharts, "2026-11-28T12:00:00Z")).toBe(0);
+    const charts = structuredClone(marketCharts);
+    charts.FAKEEQ.unsettledDate = "2026-11-30";
+    charts.FAKEINDEX.sessionEnd = Date.parse("2026-11-30T17:00:00Z") / 1000;
+    expect(await calculate(charts, "2026-11-30T19:00:00Z")).toBe(0);
+    expect(await calculate(marketCharts, "2026-12-01T01:00:00Z")).toBe(0);
+    expect(await points("performance")).toEqual([
+      { date: "2026-11-27", index: 100, benchmarkIndex: 100 },
+      { date: "2026-11-30", index: 110, benchmarkIndex: 102 },
+    ]);
+    expect(await points("weights")).toEqual([
+      { date: "2026-11-27", weights: { equity: 50, bonds: 50 } },
+      { date: "2026-11-30", weights: { equity: 45.5, bonds: 54.5 } },
+    ]);
+    assertLogsArePrivate();
+  });
+
+  test("只忽略确认为休市的缺口，开市日缺价要停止，回填后恢复", async () => {
+    const charts = structuredClone(marketCharts);
+    for (const symbol of ["FAKEEQ", "FAKEBD"]) {
+      charts[symbol].bars.pop();
+      charts[symbol].missingDates = ["2026-11-30"];
+    }
+    expect(await calculate(charts, "2026-12-01T01:00:00Z")).toBe(1);
+    expect(await points("performance")).toEqual([]);
+    expect(output[0]).toContain("持仓 #2");
+    charts.FAKEBD = marketCharts.FAKEBD;
+    expect(await calculate(charts, "2026-12-01T01:00:00Z")).toBe(0);
+    expect((await points("performance"))[0].date).toBe("2026-11-30");
+    assertLogsArePrivate();
+  });
+
+  test("基准休市时拒绝新增交易日", async () => {
+    const charts = structuredClone(marketCharts);
+    charts.FAKEINDEX.exchangeName = "ALPHA";
+    expect(await calculate(charts, "2026-12-01T01:00:00Z")).toBe(0);
+    expect(await points("performance")).toEqual([{ date: "2026-11-27", index: 100, benchmarkIndex: 100 }]);
+  });
+
+  test("跨周末不接受伪日线，即使交易所列出的额外休市日期为空", async () => {
+    const charts = structuredClone(marketCharts);
+    for (const chart of Object.values(charts)) chart.bars[1].date = "2026-11-28";
+    expect(await calculate(charts, "2026-12-01T01:00:00Z")).toBe(0);
+    expect((await points("weights")).map(point => point.date)).toEqual(["2026-11-27"]);
+  });
+
+  test("自动任务漏传日历时在请求前失败，不静默使用未经筛选的行情", async () => {
+    const { MARKET_CLOSURES, ...env } = calendarEnv;
+    let requests = 0;
+    expect(await runUpdate({
+      env: { ...env, GITHUB_ACTIONS: "true" }, dataDir, log, pause: async () => {},
+      fetchChart: async symbol => { requests += 1; return marketCharts[symbol]; },
+    })).toBe(1);
+    expect(requests).toBe(0);
+    expect(output).toEqual(["更新失败：休市日历配置无效"]);
+    expect(await points("performance")).toEqual([]);
+  });
+
+  test("日历配置为空、损坏、无效日期或缺少市场时保留原数据，日志不回显配置", async () => {
+    for (const config of ["", "null", "{}", "[]", "{", '{"ALPHA":0}', '{"ALPHA":["2026-02-30"],"BETA":[]}', '{"BETA":[]}']) {
+      expect(await calculate(marketCharts, "2026-12-01T01:00:00Z",
+        { ...calendarEnv, MARKET_CLOSURES: config })).toBe(1);
+      expect(await points("performance")).toEqual([]);
+      expect(await points("weights")).toEqual([]);
+    }
+    expect(output.join(" ")).not.toMatch(/ALPHA|BETA|2026-02-30/);
+    assertLogsArePrivate();
+  });
+
   test("无法解密的快照在联网前停止，不回显输入或改写数据", async () => {
     let requests = 0;
     const exitCode = await runUpdate({

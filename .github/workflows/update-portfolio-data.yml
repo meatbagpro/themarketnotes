@@ -52,6 +52,7 @@ jobs:
         env:
           PORTFOLIO_HOLDINGS: ${{ secrets.PORTFOLIO_HOLDINGS }}
           BENCHMARK_SYMBOL: ${{ secrets.BENCHMARK_SYMBOL }}
+          MARKET_CLOSURES: ${{ secrets.MARKET_CLOSURES }}
           CLOSING_SNAPSHOTS: ${{ inputs.closing_snapshots }}
           CLOSING_SNAPSHOT_PRIVATE_KEY: ${{ secrets.CLOSING_SNAPSHOT_PRIVATE_KEY }}
           REBALANCE_REASON: ${{ inputs.rebalance_reason || 'none' }}
